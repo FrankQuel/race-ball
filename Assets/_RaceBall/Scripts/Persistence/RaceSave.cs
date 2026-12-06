@@ -18,12 +18,23 @@ namespace RaceBall.StageTwo
         }
 
         [Serializable]
+        public sealed class IndividualRaceResult
+        {
+            public string raceId, playerId, recordedUtc;
+            public string mode = "single";
+            public int track, milliseconds;
+            public bool completed;
+        }
+
+        [Serializable]
         public sealed class PlayerData
         {
             public int version = 1;
-            public string id = "", name = "", description = "";
+            public string id = "", name = "", description = "", createdUtc = "";
             public int equipped, completed, races, onlineEntries, rankingEntries, rankingWins;
             public int[] best = new int[4];
+            public int attempts;
+            public List<IndividualRaceResult> individualResults = new();
             public List<string> creditedResults = new();
             public Preferences settings = new();
         }
@@ -42,7 +53,7 @@ namespace RaceBall.StageTwo
 
         private static PlayerData data;
         private static IPlayerProfileRepository repository;
-        private static bool loggedProviderFailure;
+        private static bool loggedProviderFailure, quitting;
         private static string SavePath => Path.Combine(Application.persistentDataPath, RaceEnvironment.Production ? "raceball-profile-v1.json" : "raceball-development-v1.json");
         public static PlayerData Data => data ??= LoadProfile();
 
@@ -74,21 +85,25 @@ namespace RaceBall.StageTwo
             repository?.Flush();
             repository = null;
             data = null;
-            loggedProviderFailure = false;
-            Application.quitting -= Flush;
-            Application.quitting += Flush;
+            loggedProviderFailure = quitting = false;
+            Application.quitting -= OnQuit;
+            Application.quitting += OnQuit;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.playModeStateChanged -= OnEditorPlayMode;
             UnityEditor.EditorApplication.playModeStateChanged += OnEditorPlayMode;
 #endif
         }
 
-        private static void Flush() => repository?.Flush();
+        private static void OnQuit()
+        {
+            quitting = true;
+            repository?.Flush();
+        }
 
 #if UNITY_EDITOR
         private static void OnEditorPlayMode(UnityEditor.PlayModeStateChange state)
         {
-            if (state == UnityEditor.PlayModeStateChange.ExitingPlayMode) Flush();
+            if (state == UnityEditor.PlayModeStateChange.ExitingPlayMode) OnQuit();
         }
 #endif
 
@@ -111,6 +126,8 @@ namespace RaceBall.StageTwo
             loaded.settings.ui = Mathf.Clamp01(loaded.settings.ui);
             loaded.completed &= 15;
             loaded.races = Mathf.Max(0, loaded.races);
+            loaded.attempts = Mathf.Max(loaded.attempts, loaded.races);
+            loaded.individualResults ??= new List<IndividualRaceResult>();
             loaded.onlineEntries = Mathf.Max(0, loaded.onlineEntries);
             loaded.rankingEntries = Mathf.Max(0, loaded.rankingEntries);
             loaded.rankingWins = Mathf.Max(0, loaded.rankingWins);
@@ -125,7 +142,9 @@ namespace RaceBall.StageTwo
             {
                 PlayerData profile = Data;
                 repository ??= RaceRepositories.Profile(SavePath);
-                await repository.SaveAsync(profile);
+                var write = repository.SaveAsync(profile);
+                if (quitting) repository.Flush();
+                else await write;
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
             {
@@ -148,7 +167,7 @@ namespace RaceBall.StageTwo
                 return false;
             }
 
-            if (string.IsNullOrEmpty(Data.id)) Data.id = Guid.NewGuid().ToString("N");
+            EnsureIdentity();
             Data.name = name;
             description = (description ?? "").Trim();
             Data.description = description.Length <= 120 ? description : description[..120];
@@ -197,9 +216,11 @@ namespace RaceBall.StageTwo
             return true;
         }
 
-        public static Result CompleteTrack(int track, int milliseconds)
+        public static Result CompleteTrack(int track, int milliseconds, string raceId = null)
         {
             if (track < 0 || track >= 4 || milliseconds <= 0) return default;
+            if (!AddIndividualResult(raceId ?? Guid.NewGuid().ToString("N"), track, milliseconds, true))
+                return new Result(Data.best[track], false, false);
             bool first = (Data.completed & (1 << track)) == 0;
             bool best = Data.best[track] == 0 || milliseconds < Data.best[track];
             Data.completed |= 1 << track;
@@ -209,7 +230,33 @@ namespace RaceBall.StageTwo
             return new Result(Data.best[track], best, first);
         }
 
-        // Call only from a future trusted result handler with a verified, unique result identifier.
+        public static void RecordAbandoned(string raceId, int track, int milliseconds)
+        {
+            if (track is < 0 or > 3 || string.IsNullOrEmpty(raceId)) return;
+            if (AddIndividualResult(raceId, track, milliseconds, false)) Save();
+        }
+
+        private static bool AddIndividualResult(string raceId, int track, int milliseconds, bool completed)
+        {
+            if (Data.individualResults.Exists(result => result.raceId == raceId)) return false;
+            EnsureIdentity();
+            Data.attempts++;
+            Data.individualResults.Add(new IndividualRaceResult
+            {
+                raceId = raceId, playerId = Data.id, track = track, milliseconds = milliseconds,
+                completed = completed, recordedUtc = DateTime.UtcNow.ToString("O")
+            });
+            return true;
+        }
+
+        private static void EnsureIdentity()
+        {
+            if (!string.IsNullOrEmpty(Data.id)) return;
+            Data.id = Guid.NewGuid().ToString("N");
+            Data.createdUtc = DateTime.UtcNow.ToString("O");
+        }
+
+        // Copy progress only from the authenticated race authority.
         public static void ApplyAuthorityProgress(int online, int ranking, int wins)
         {
             if (Data.onlineEntries == online && Data.rankingEntries == ranking && Data.rankingWins == wins) return;

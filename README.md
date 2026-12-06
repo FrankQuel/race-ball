@@ -87,7 +87,7 @@ Ejecuta la compilación dedicada en un equipo alcanzable desde Internet. Usa un 
 
 ## Persistencia
 
-`RACE_BALL_STORAGE=local` es el proveedor predeterminado en los dos entornos. Guarda perfiles, ajustes, récords y personalización en JSON bajo `Application.persistentDataPath`. El servidor conserva las cuentas, resultados oficiales y clasificación en `raceball-authority.json`, dentro de `RACE_BALL_SERVER_DATA`. Conserva una copia de esa carpeta bajo control del operador. DEVELOPMENT usa archivos y credenciales separados.
+`RACE_BALL_STORAGE=local` es el proveedor predeterminado en los dos entornos. Guarda perfiles, ajustes, resultados individuales, récords y personalización en JSON bajo `Application.persistentDataPath`. El servidor conserva las cuentas, resultados oficiales y clasificación en `raceball-authority.json`, dentro de `RACE_BALL_SERVER_DATA`. Conserva una copia de esa carpeta bajo control del operador. DEVELOPMENT usa archivos y credenciales separados.
 
 Los contratos `IPlayerProfileRepository` e `ICompetitiveRepository` permiten añadir otro proveedor. `remote` se reserva para una implementación futura y la configuración actualmente disponible es `local`.
 

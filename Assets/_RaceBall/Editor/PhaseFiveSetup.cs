@@ -74,9 +74,8 @@ namespace RaceBall.EditorTools
                 && States.All(state => existing.FindSnapshot(state) != null)) return existing;
             if (existing != null) AssetDatabase.DeleteAsset(path);
 
-            Type type = AppDomain.CurrentDomain.GetAssemblies()
-                .Select(assembly => assembly.GetType("UnityEditor.Audio.AudioMixerController"))
-                .First(value => value != null);
+            Type type = TypeCache.GetTypesDerivedFrom<AudioMixer>()
+                .First(value => value.FullName == "UnityEditor.Audio.AudioMixerController");
             const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
             var mixer = (AudioMixer)type.GetMethod("CreateMixerControllerAtPath", Flags).Invoke(null, new object[] { path });
             var master = (AudioMixerGroup)type.GetProperty("masterGroup", Flags).GetValue(mixer);

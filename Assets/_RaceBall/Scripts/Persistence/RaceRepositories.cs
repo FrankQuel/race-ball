@@ -36,7 +36,8 @@ namespace RaceBall.StageThree
 
         public string id, sessionId;
         public int track;
-        public bool ranked;
+        public bool ranked, validated;
+        public string recordedUtc;
         public Driver[] drivers;
 
         public static OfficialResult Capture(RaceRoom room) => new()
@@ -45,6 +46,8 @@ namespace RaceBall.StageThree
             sessionId = room.sessionId,
             track = room.track,
             ranked = room.ranked,
+            validated = true,
+            recordedUtc = DateTime.UtcNow.ToString("O"),
             drivers = RaceStandings.Score(room, room.ranked).Select(row => new Driver
             {
                 id = row.member.id, name = row.member.name, skin = row.member.skin, place = row.completed ? row.place : 0,

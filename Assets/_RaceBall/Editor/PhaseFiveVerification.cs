@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.IO;
 using RaceBall.StageTwo;
 using UnityEngine;
 
@@ -16,6 +17,23 @@ namespace RaceBall.StageThree.Editor
             Check(art.mixer != null && new[] { "Master", "Music", "SFX", "UI", "Ambience" }.All(channel =>
                 art.mixer.FindMatchingGroups(channel).Length > 0) && art.mixer.FindSnapshot("Paused") != null,
                 "audio mixer groups and pause snapshot are present");
+
+            string folder = Path.Combine(Path.GetTempPath(), "RaceBall5-ProfileCheck-" + Guid.NewGuid().ToString("N"));
+            var profile = RaceRepositories.Profile(Path.Combine(folder, "profile.json"));
+            var driverProfile = new RaceSave.PlayerData
+            {
+                id = "local-pilot", attempts = 2, races = 1, equipped = 1, completed = 1,
+                individualResults = new()
+                {
+                    new RaceSave.IndividualRaceResult { raceId = "single-1", playerId = "local-pilot", track = 0, milliseconds = 5030, completed = true },
+                    new RaceSave.IndividualRaceResult { raceId = "single-2", playerId = "local-pilot", track = 0, milliseconds = 343, completed = false }
+                }
+            };
+            profile.SaveAsync(driverProfile).GetAwaiter().GetResult();
+            var loaded = profile.Load(value => value);
+            Check(loaded.id == driverProfile.id && loaded.attempts == 2 && loaded.equipped == 1
+                && loaded.individualResults.Count == 2 && !loaded.individualResults[1].completed,
+                "local repository restores independent solo results, equipment and attempts");
 
             double now = 0;
             var authority = new RaceAuthority(() => now, 100, 15, 8);

@@ -24,6 +24,7 @@ namespace RaceBall.Gameplay
         private int checkpointIndex;
         private bool started, finished, paused, counting;
         private double startTime;
+        private string raceId;
         private int finalTime, currentNumber;
         private float countdownElapsed, goElapsed;
         private RacePresentation panel;
@@ -126,6 +127,7 @@ namespace RaceBall.Gameplay
         private void StartDriving()
         {
             started = true;
+            raceId = System.Guid.NewGuid().ToString("N");
             startTime = Time.timeAsDouble;
             player.RB.isKinematic = false;
             player.enabled = true;
@@ -151,7 +153,7 @@ namespace RaceBall.Gameplay
             player.enabled = false;
             Time.timeScale = 0f;
             SetCursor(false);
-            RaceSave.Result result = RaceSave.CompleteTrack(TrackIndex, finalTime);
+            RaceSave.Result result = RaceSave.CompleteTrack(TrackIndex, finalTime, raceId);
             RaceAudio.Instance?.Finish();
             RaceAudio.Instance?.Results();
             panel.ShowResults(finalTime, result);
@@ -209,6 +211,7 @@ namespace RaceBall.Gameplay
 
         private void OnDestroy()
         {
+            if (started && !finished && !multiplayer) RaceSave.RecordAbandoned(raceId, TrackIndex, Elapsed);
             Time.timeScale = 1f;
             SetCursor(false);
             panel?.Dispose();
