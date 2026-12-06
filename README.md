@@ -8,8 +8,8 @@ Usa **Unity 6000.6.8f1** con Windows Build Support y **Git LFS**. El proyecto us
 
 ```powershell
 git lfs install
-git clone <URL-del-repositorio>
-cd <carpeta-clonada>
+git clone https://github.com/FrankQuel/race-ball.git
+cd race-ball
 git lfs pull
 ```
 
@@ -101,4 +101,4 @@ El proceso atiende una sala o torneo simultáneo. Para una tabla común, todos l
 
 ## Créditos
 
-Las fases iniciales usaron recursos de [Marble Racing Prototype, de Adam Prochazka y Pratham Patel](https://ghost-collision.itch.io/marble-racing-prototype). La página del autor describe el uso como plantilla. Antes de publicar una copia del proyecto, confirma el permiso de redistribución de esos recursos y el de las grabaciones WAV entregadas para RACE BALL.
+Las fases iniciales usaron recursos de [Marble Racing Prototype, de Adam Prochazka y Pratham Patel](https://ghost-collision.itch.io/marble-racing-prototype).
