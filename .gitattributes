@@ -1,0 +1,11 @@
+* text=auto
+*.unity text eol=lf
+*.prefab text eol=lf
+*.meta text eol=lf
+*.mixer text eol=lf
+*.cs text eol=lf
+/Assets/_RaceBall/Audio/Music/Menus/*.wav filter=lfs diff=lfs merge=lfs -text
+/Assets/_RaceBall/Audio/Music/Tracks/*.wav filter=lfs diff=lfs merge=lfs -text
+/Assets/_RaceBall/Audio/Music/Lobby/*.wav filter=lfs diff=lfs merge=lfs -text
+/Assets/_RaceBall/Audio/Music/Results/*.wav filter=lfs diff=lfs merge=lfs -text
+/Assets/_RaceBall/Audio/Music/Awards/*.wav filter=lfs diff=lfs merge=lfs -text

@@ -1,0 +1,105 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 531cfc7a890a7864b8e225703d0bb4f0, type: 3}
+  m_Name: RaceCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::RaceBall.StageTwo.RaceCatalog
+  mainBackground: {fileID: 2800000, guid: b91f8d656046db24997ca4a4001fa026, type: 3}
+  tracksBackground: {fileID: 2800000, guid: de18e438079840f4e95c186a27c8dd70, type: 3}
+  customizationBackground: {fileID: 2800000, guid: 3d035b68a6268cc479a372c98ea46fb2, type: 3}
+  settingsBackground: {fileID: 2800000, guid: ebd8697a3c8a6f5489c911806c53b3dc, type: 3}
+  onlineBackground: {fileID: 2800000, guid: c80bbe2fd7234d04694fb81281d12133, type: 3}
+  lobbyBackground: {fileID: 2800000, guid: dc54e72a16e458c4a9e715397f78dd5c, type: 3}
+  logo: {fileID: 21300000, guid: d5b657310b845244d96f985da2c54bcf, type: 3}
+  timer: {fileID: 21300000, guid: 09d26f8b207726c4483c4d9aa1ef4c3c, type: 3}
+  panelChrome: {fileID: 21300000, guid: 9b7447d64d32b1d4baef3b8c553d84da, type: 3}
+  countdown:
+  - {fileID: 21300000, guid: 631a0f65f0ba29a4188c2cb3cd5a4e60, type: 3}
+  - {fileID: 21300000, guid: f3c8660b22e68694f8643a92b34c2a24, type: 3}
+  - {fileID: 21300000, guid: b4d172c656aa073469ba9e90164ceb5a, type: 3}
+  - {fileID: 21300000, guid: 15edb7afa50623b46b58829a03c3eb1f, type: 3}
+  tracks:
+  - scene: Track01
+    title: Neon Skyway
+    card: {fileID: 21300000, guid: 377f69ff7052d4a4785009fe39b79157, type: 3}
+    music: {fileID: 8300000, guid: b8f54eb1677729c40a84ed1fd607dc0f, type: 3}
+  - scene: Track02
+    title: Cyber City
+    card: {fileID: 21300000, guid: 956cf0e44c54f904abfe53e9e2b2fc2b, type: 3}
+    music: {fileID: 8300000, guid: 315048a4955d2b543aa0c8bc12f3c966, type: 3}
+  - scene: Track03
+    title: Volcanic Tech Arena
+    card: {fileID: 21300000, guid: a4186238ea359ce46b8aa4aea93ca97d, type: 3}
+    music: {fileID: 8300000, guid: 89c875a6bd58b68489850c7462058047, type: 3}
+  - scene: Track04
+    title: Cosmic Circuit
+    card: {fileID: 21300000, guid: 6efcb87539cf9b54dbf1a353402b6012, type: 3}
+    music: {fileID: 8300000, guid: 29a1f15b042e31a45851f09be5123875, type: 3}
+  skins:
+  - title: Default
+    requirement: Available from the start
+    description: Conductive alloy with electric blue seams.
+    thumbnail: {fileID: 21300000, guid: 4afaff87e0ca01c42b8af91c4d5b3629, type: 3}
+    visual: {fileID: 4253820741937419944, guid: 9197f873346da0043bedb4445eb3d448, type: 3}
+  - title: Neon Skyway
+    requirement: Complete Neon Skyway
+    description: White ceramic, brushed alloy and cyan channels.
+    thumbnail: {fileID: 21300000, guid: 14a48b3a771bbe84285ff0bf79c1bdbf, type: 3}
+    visual: {fileID: 2097475743357870600, guid: 6b01a5cb9f3b6c0488cc208122be0b21, type: 3}
+  - title: Cyber City
+    requirement: Complete Cyber City
+    description: Violet plates and cyan city circuitry.
+    thumbnail: {fileID: 21300000, guid: dbeb94857d3aaca48b728f9de65569df, type: 3}
+    visual: {fileID: 4748177331980505297, guid: 40a58a4880ae98848b79c27688c6aba7, type: 3}
+  - title: Volcanic Tech Arena
+    requirement: Complete Volcanic Tech Arena
+    description: Obsidian armor with molten vents.
+    thumbnail: {fileID: 21300000, guid: 8bb63d2082da3974d96028a9e64c94a7, type: 3}
+    visual: {fileID: 4312074553409853979, guid: d7bbac7bbca051646841b3805fabae61, type: 3}
+  - title: Cosmic Circuit
+    requirement: Complete Cosmic Circuit
+    description: Stellar plates with intersecting gold orbits.
+    thumbnail: {fileID: 21300000, guid: 9647272e5452f67459a9e7c2c4051a15, type: 3}
+    visual: {fileID: 5434060810073822653, guid: b38ec877607721b4fb947d5756848cdf, type: 3}
+  - title: Online Multiplayer
+    requirement: Participate in a verified online race
+    description: Turquoise and red currents on graphite.
+    thumbnail: {fileID: 21300000, guid: 0c546d40b3a0b6048af5a79303db76d2, type: 3}
+    visual: {fileID: 4688012416437122992, guid: 6716cbfb2cc76954b95fce4afb06d49c, type: 3}
+  - title: Global Ranking
+    requirement: Participate in Global Ranking
+    description: Brushed titanium with emerald routing.
+    thumbnail: {fileID: 21300000, guid: 821fc9a80cec09c4b97ba78cda4ca950, type: 3}
+    visual: {fileID: 5383566980365542254, guid: c9db229042f2f2f4188e01d065713a90, type: 3}
+  - title: Ranking Champion
+    requirement: Finish first in Global Ranking once
+    description: Gold and white enamel with an amber crown.
+    thumbnail: {fileID: 21300000, guid: 9ab20cd462216594d8a84b7ccf57f937, type: 3}
+    visual: {fileID: 5036993844616059140, guid: aaaa46d98080bd64dafd3288917b4d69, type: 3}
+  - title: Triple Champion
+    requirement: Finish first in Global Ranking three times
+    description: Iridescent platinum and three gold championship bands.
+    thumbnail: {fileID: 21300000, guid: 5c4cc5e23daf4c54098952e2a6255f09, type: 3}
+    visual: {fileID: 4190942942121858273, guid: 500a455587117034f9c9760ff39c4bfd, type: 3}
+  titleFont: {fileID: 11400000, guid: cd5e928443982404f9f64b46efa76572, type: 2}
+  menuFont: {fileID: 11400000, guid: dd505273bf5dd034085a964f84d9d665, type: 2}
+  timerFont: {fileID: 11400000, guid: cbdecac5b9d9b7b4ca40d7a741002a7b, type: 2}
+  menuMusic: {fileID: 8300000, guid: fa6b6895266998441831b61f5eb40504, type: 3}
+  raceMusic: {fileID: 0}
+  clickSound: {fileID: 8300000, guid: 69448ce07ce15574db126d2408ade085, type: 3}
+  countdownSound: {fileID: 8300000, guid: 534035a9d3aee3a49b020c68cee7feef, type: 3}
+  goSound: {fileID: 8300000, guid: d359e7d246a66c246abfdfc27296580c, type: 3}
+  finishSound: {fileID: 8300000, guid: c585929ed45a87949a8985104d380021, type: 3}
+  lobbyMusic: {fileID: 8300000, guid: 00fc53414ee4c6248a36f2f8202e024c, type: 3}
+  resultsMusic: {fileID: 8300000, guid: 442ef835e11c3834eb2a39ba9cf15e30, type: 3}
+  awardsMusic: {fileID: 8300000, guid: 31ce8706ebbd81044bb002f104b37e4a, type: 3}
+  mixer: {fileID: 24100000, guid: 1e374eebafcceaf41a53cc0a4c9ff790, type: 2}
+  pauseMusicLevel: 0.7
