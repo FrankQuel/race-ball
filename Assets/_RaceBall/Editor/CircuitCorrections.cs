@@ -69,6 +69,106 @@ namespace RaceBall.StageThree.Editor
             RaceBallEntry.Restore();
         }
 
+        public static void CenterStarts()
+        {
+            foreach (int index in new[] { 0, 2 })
+            {
+                string name = $"Track{index + 1:00}";
+                var scene = EditorSceneManager.OpenScene($"{Root}Scenes/Tracks/{name}.unity");
+                var route = Object.FindAnyObjectByType<TrackRoute>();
+                var race = Object.FindAnyObjectByType<TrackRace>();
+                Transform architecture = route.transform.Find("Circuit architecture and landmarks");
+                Transform grid = architecture.Find("Starting platform");
+                Transform oldArch = architecture.Find("Start gantry");
+                string asset = index == 0 ? $"{Root}Art/Models/Circuit Refinement/{name} geometry.asset"
+                    : $"{Root}Art/Models/Circuit Redesign/{name} driving surface.asset";
+                Vector3 oldGridPosition = grid.position;
+                Vector3 oldArchPosition = oldArch.position;
+                Vector3 oldDirection = route.startForward;
+                grid.GetComponent<BoxCollider>().enabled = false;
+                Physics.SyncTransforms();
+
+                Vector3 center = MeasureStartSection(oldGridPosition, oldDirection, out _);
+                Vector3 gridDirection = MeasureStartDirection(center, oldDirection);
+                center = MeasureStartSection(center, gridDirection, out _);
+                Vector3 arch = MeasureStartSection(oldArchPosition, gridDirection, out _);
+                Vector3 archDirection = MeasureStartDirection(arch, gridDirection);
+                arch = MeasureStartSection(arch, archDirection, out float roadWidth);
+
+                RemoveGenerated(grid, asset);
+                RemoveGenerated(oldArch, asset);
+                var dress = new CircuitSetDress(index, route, Array.Empty<(Vector3, Vector3)>(),
+                    CircuitSetDress.Palette(index), asset);
+                route.startForward = gridDirection;
+                dress.BuildMeasuredStart(architecture, center, gridDirection, arch, archDirection, roadWidth + 1.45f);
+
+                // These two original frames only marked the starting line. The centered gantry now marks it.
+                foreach (GameObject root in scene.GetRootGameObjects().Where(root => root.name == "Start Gate"))
+                foreach (Renderer frame in root.GetComponentsInChildren<Renderer>())
+                    frame.enabled = false;
+
+                Physics.SyncTransforms();
+                race.Player.transform.position = route.Spawn(race.Player.transform.position, 0, 1);
+                route.waypoints[0] = race.Player.transform.position;
+                route.checkpoints[0] = race.Player.transform.position;
+                CheckCenteredStart(route, race);
+                EditorUtility.SetDirty(route);
+                EditorSceneManager.MarkSceneDirty(scene);
+                if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException($"Could not save {name}.");
+                AssetDatabase.SaveAssets();
+                Debug.Log($"RACE BALL START {name}: grid moved {Vector3.Distance(center, oldGridPosition):F2} m, "
+                    + $"heading corrected {Vector3.Angle(gridDirection, oldDirection):F1} degrees, "
+                    + $"portal moved {Vector3.Distance(arch, oldArchPosition):F2} m across a {roadWidth:F1} m roadway.");
+            }
+            RaceBallEntry.Restore();
+        }
+
+        private static Vector3 MeasureStartSection(Vector3 origin, Vector3 forward, out float width)
+        {
+            Vector3 side = Vector3.Cross(Vector3.up, forward).normalized;
+            if (!FindSection(origin, side, 22f, out Vector3 center, out width, out _, out _) || width < 7.3f)
+                throw new InvalidOperationException($"No continuous start lane near {origin}.");
+            return center;
+        }
+
+        private static Vector3 MeasureStartDirection(Vector3 center, Vector3 guess)
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(guess, Vector3.up).normalized;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                Vector3 front = MeasureStartSection(center + forward * 1.9f, forward, out _);
+                Vector3 back = MeasureStartSection(center - forward * 1.9f, forward, out _);
+                forward = Vector3.ProjectOnPlane(front - back, Vector3.up).normalized;
+            }
+            return forward;
+        }
+
+        internal static void CheckCenteredStart(TrackRoute route, TrackRace race)
+        {
+            var architecture = route.transform.Find("Circuit architecture and landmarks");
+            Transform grid = architecture.Find("Starting platform");
+            Transform arch = architecture.Find("Start gantry");
+            Vector3 archForward = arch.GetComponentInChildren<TextMesh>().transform.forward;
+            var deck = grid.GetComponent<BoxCollider>();
+            deck.enabled = false;
+            Physics.SyncTransforms();
+            try
+            {
+                Vector3 measuredGrid = MeasureStartSection(grid.position, grid.forward, out _);
+                Vector3 measuredArch = MeasureStartSection(arch.position, archForward, out _);
+                if (Vector3.ProjectOnPlane(grid.position - measuredGrid, Vector3.up).magnitude > .24f
+                    || Vector3.ProjectOnPlane(arch.position - measuredArch, Vector3.up).magnitude > .24f
+                    || Vector3.Angle(grid.forward, route.startForward) > .1f
+                    || Vector3.ProjectOnPlane(race.Player.transform.position - grid.position, Vector3.up).magnitude > .05f)
+                    throw new InvalidOperationException($"{route.gameObject.scene.name}: the start objects are off the measured lane center.");
+            }
+            finally
+            {
+                deck.enabled = true;
+                Physics.SyncTransforms();
+            }
+        }
+
         private static void RemoveGenerated(Transform item, string asset)
         {
             var meshes = item.GetComponentsInChildren<MeshFilter>()

@@ -108,7 +108,9 @@ namespace RaceBall.StageThree.Editor
                     Enumerable.Range(1,route.required).All(id=>gates.Any(g=>g.CheckpointIndex==id)),
                     sceneName+" full route metadata, ordered mandatory gates and two authorized shortcuts");
                 PhaseSixVerification.CheckRoad(route, i);
-                CircuitCorrections.Check(route, Object.FindAnyObjectByType<TrackRace>(), gates);
+                var race = Object.FindAnyObjectByType<TrackRace>();
+                CircuitCorrections.Check(route, race, gates);
+                if (i is 0 or 2) CircuitCorrections.CheckCenteredStart(route, race);
                 Require(route.transform.Find("Refined track surface/Rounded driving deck/Legacy approaches") == null,
                     sceneName + " keeps the existing jumps without added road links");
                 var refined = route.transform.Find("Refined track surface");

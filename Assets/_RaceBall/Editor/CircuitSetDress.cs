@@ -130,15 +130,29 @@ namespace RaceBall.StageThree.Editor
         private void StartGrid(Vector3 start)
         {
             Vector3 direction = route.startForward;
-            Quaternion heading = Quaternion.LookRotation(direction);
             Vector3 ground = start;
             if (Physics.Raycast(start + Vector3.up * .5f, Vector3.down, out var hit, 5, 1 << 6,
                 QueryTriggerInteraction.Ignore))
                 ground.y = hit.point.y;
             else ground.y -= .61f;
 
+            CreateStartingPlatform(ground, direction);
+            Portal("Start gantry", ground + direction * 6.1f, direction, 12.4f, "START");
+        }
+
+        internal void BuildMeasuredStart(Transform architecture, Vector3 ground, Vector3 direction,
+            Vector3 portal, Vector3 portalDirection, float opening)
+        {
+            root = architecture;
+            CreateStartingPlatform(ground, direction);
+            Portal("Start gantry", portal, portalDirection, opening, "START");
+        }
+
+        private void CreateStartingPlatform(Vector3 ground, Vector3 direction)
+        {
+            Quaternion heading = Quaternion.LookRotation(direction);
             var platform = new CircuitMesh(ground, palette.Length);
-            platform.Box(0, ground - Vector3.up * .17f, new Vector3(6.35f, .46f, 6.5f), heading);
+            platform.Box(0, ground - Vector3.up * .17f, new Vector3(6.35f, .46f, 6.5f), Quaternion.identity);
             GameObject deck = platform.Save("Starting platform", root, asset, palette);
             deck.layer = 6;
             var body = deck.AddComponent<BoxCollider>();
@@ -146,25 +160,25 @@ namespace RaceBall.StageThree.Editor
             body.size = new Vector3(6.35f, .46f, 6.5f);
             // The markers and shoulders live on the same transform as the physical start platform.
             var detail = new CircuitMesh(ground, palette.Length);
-            Vector3 side = heading * Vector3.right;
+            Vector3 side = Vector3.right;
             for (int k = -1; k <= 1; k++)
             {
                 Vector3 lane = ground + side * (k * 1.65f) + Vector3.up * .067f;
-                detail.Box(2, lane - direction * 1.2f, new Vector3(1.16f, .018f, .12f), heading);
+                detail.Box(2, lane - Vector3.forward * 1.2f, new Vector3(1.16f, .018f, .12f), Quaternion.identity);
                 for (int s = -1; s <= 1; s += 2)
-                    detail.Box(3, lane + side * (s * .58f), new Vector3(.042f, .016f, 2.4f), heading);
+                    detail.Box(3, lane + side * (s * .58f), new Vector3(.042f, .016f, 2.4f), Quaternion.identity);
             }
             for (int s = -1; s <= 1; s += 2)
             {
-                detail.Box(1, ground + side * (s * 3.1f) - Vector3.up * .22f, new Vector3(.16f, .54f, 6.45f), heading);
-                detail.Box(3, ground + side * (s * 3.09f) + Vector3.up * .055f, new Vector3(.09f, .017f, 6.15f), heading);
+                detail.Box(1, ground + side * (s * 3.1f) - Vector3.up * .22f, new Vector3(.16f, .54f, 6.45f), Quaternion.identity);
+                detail.Box(3, ground + side * (s * 3.09f) + Vector3.up * .055f, new Vector3(.09f, .017f, 6.15f), Quaternion.identity);
             }
             detail.Save("Staging lane lines", deck.transform, asset, palette).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            deck.transform.rotation = heading;
 
             var serialized = new SerializedObject(route);
             serialized.FindProperty("startGrid").objectReferenceValue = deck.transform;
             serialized.ApplyModifiedPropertiesWithoutUndo();
-            Portal("Start gantry", ground + direction * 6.1f, direction, 12.4f, "START");
         }
 
         private void Portal(string name, Vector3 position, Vector3 tangent, float opening, string label)
