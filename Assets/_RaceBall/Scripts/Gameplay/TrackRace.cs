@@ -23,7 +23,7 @@ namespace RaceBall.Gameplay
         private Quaternion startRotation;
         private int checkpointIndex;
         private bool started, finished, paused, counting;
-        private double startTime;
+        private double startTime, checkpointNoticeUntil;
         private string raceId;
         private int finalTime, currentNumber;
         private float countdownElapsed, goElapsed;
@@ -93,6 +93,11 @@ namespace RaceBall.Gameplay
             }
 
             panel.SetTime(Elapsed);
+            if (checkpointNoticeUntil > 0d && Time.timeAsDouble >= checkpointNoticeUntil)
+            {
+                checkpointNoticeUntil = 0d;
+                panel.SetCheckpoint(checkpointIndex);
+            }
             if (goElapsed < .66f)
             {
                 goElapsed += Time.unscaledDeltaTime;
@@ -147,7 +152,13 @@ namespace RaceBall.Gameplay
 
         public void Finish()
         {
-            if (!Running || SceneTransitionManager.Busy || (route != null && checkpointIndex != route.required)) return;
+            if (!Running || SceneTransitionManager.Busy) return;
+            if (route != null && checkpointIndex != route.required)
+            {
+                checkpointNoticeUntil = Time.timeAsDouble + 4d;
+                panel.ShowMissingCheckpoint(checkpointIndex + 1);
+                return;
+            }
             finalTime = Mathf.Max(1, Elapsed);
             finished = true;
             player.enabled = false;

@@ -47,15 +47,14 @@ namespace RaceBall.StageThree
         public Vector3 Spawn(Vector3 origin, int slot, int count)
         {
             Vector3 side = Vector3.Cross(Vector3.up, startForward).normalized;
-            return origin + side * ((slot - (count - 1) * .5f) * 1.65f);
-        }
+            float lane = count == 2 ? slot * 2 - 1 : slot - (count - 1) * .5f;
+            if (startGrid == null) return origin + side * (lane * 1.65f);
 
-        internal void ConfigureStartingGrid(int drivers)
-        {
-            if (startGrid == null) return;
-            Vector3 scale = startGrid.localScale;
-            scale.x = 1f + (drivers - 1) * .10f;
-            startGrid.localScale = scale;
+            Vector3 position = startGrid.position + side * (lane * 1.65f);
+            if (Physics.Raycast(position + Vector3.up * .85f, Vector3.down, out var floor,
+                2.1f, 1 << 6, QueryTriggerInteraction.Ignore))
+                return floor.point + Vector3.up * .54f;
+            return new Vector3(position.x, origin.y, position.z);
         }
     }
 }

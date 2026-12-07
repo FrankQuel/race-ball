@@ -23,7 +23,7 @@ namespace RaceBall.StageThree
         private FrontEnd front;
         private TMP_Text status, code, trackName, trackDifficulty, population;
         private Image card;
-        private Button ready, start, changeTrack, copier, create, join, connection;
+        private Button ready, start, changeTrack, copier, create, join;
         private DriverRow[] rows;
         private RectTransform standingsRoot;
         private RankingRow[] previousBoard;
@@ -49,39 +49,6 @@ namespace RaceBall.StageThree
                 case "board": Leaderboard(); break;
                 case "ranked-wait": RankedWaiting(); break;
             }
-            if (RaceEnvironment.Production && mode is "entry" or "queue" or "board" or "ranked-wait")
-                connection = UiKit.Button("SERVER CONNECTION", view, -315, -434, 300, 62, ShowConnection);
-        }
-
-        private void ShowConnection()
-        {
-            if (dialog != null || game.Pending || game.Room != null) return;
-            dialog = UiKit.Panel("Server connection", view, 0, 0, 1130, 626);
-            UiKit.Label("SERVER CONNECTION", dialog, 0, 240, 1050, 70, 53, title: true);
-            UiKit.Label("Enter the address and certificate fingerprint supplied by the host.",
-                dialog, 0, 164, 1040, 53, 29, color: UiKit.Subtle);
-            UiKit.Label("SERVER ADDRESS", dialog, -310, 94, 400, 35, 26);
-            var address = UiKit.Field(dialog, RaceServerSettings.Endpoint, "HOST:PORT", 0, 40, 990, 58, 260);
-            UiKit.Label("SHA-256 CERTIFICATE FINGERPRINT", dialog, -256, -20, 468, 36, 26);
-            var fingerprint = UiKit.Field(dialog, RaceServerSettings.Fingerprint, "64 HEX DIGITS", 0, -75, 990, 64, 96);
-            var message = UiKit.Label("", dialog, 0, -153, 1030, 54, 27, color: UiKit.Amber);
-            bool fromEnvironment = RaceServerSettings.FromEnvironment;
-            address.interactable = fingerprint.interactable = !fromEnvironment;
-            if (fromEnvironment) message.text = "This installation uses the server settings from its environment.";
-            var back = UiKit.Button("BACK", dialog, -179, -246, 276, 62, CloseDialog);
-            var save = UiKit.Button("SAVE", dialog, 179, -246, 276, 62, () =>
-            {
-                if (!game.ConfigureServer(address.text, fingerprint.text, out string error))
-                {
-                    message.text = error;
-                    return;
-                }
-                CloseDialog();
-                if (mode == "queue") front.OpenOnlineQueue();
-                else if (mode == "board") game.BoardRequest();
-            }, true);
-            save.interactable = !fromEnvironment;
-            MenuFocus.OnNavigation(fromEnvironment ? back : save);
         }
 
         private void RankedWaiting()
@@ -113,7 +80,7 @@ namespace RaceBall.StageThree
 
         private void Lobby(bool ranked)
         {
-            population=UiKit.Label("",view,-493,312,630,47,31,TextAlignmentOptions.MidlineLeft,UiKit.Cyan);
+            population=UiKit.Label("PLAYERS CONNECTED  0/3",view,-493,312,630,47,31,TextAlignmentOptions.MidlineLeft,UiKit.Cyan);
             rows=new DriverRow[3];
             for(int slot=0;slot<3;slot++)
             {
@@ -125,6 +92,9 @@ namespace RaceBall.StageThree
                 rows[slot]=new DriverRow
                 { preview=preview,name=UiKit.Label("",row,43,28,426,54,39,TextAlignmentOptions.MidlineLeft,title:true),
                     status=UiKit.Label("",row,43,-28,426,42,26,TextAlignmentOptions.MidlineLeft,UiKit.Subtle) };
+                thumb.gameObject.SetActive(false);
+                rows[slot].name.text="WAITING FOR PLAYER";
+                rows[slot].status.text="OPEN SLOT";
                 rows[slot].name.enableAutoSizing=true;
                 rows[slot].name.fontSizeMin=25;
                 rows[slot].name.fontSizeMax=39;
@@ -229,7 +199,6 @@ namespace RaceBall.StageThree
         {
             if(game==null)return;
             var room=game.Room;
-            if (connection != null) connection.interactable = !game.Pending && room == null && dialog == null;
             if(mode=="ranked-wait")return;
             if(mode=="entry")
             {
@@ -250,7 +219,7 @@ namespace RaceBall.StageThree
                 if(game.Feedback.Length>0)status.text=game.Feedback;
                 else if(room.phase==SessionPhase.Loading)status.text=room.ranked?"MATCH FOUND":"PREPARING THE CIRCUIT";
                 else if(room.phase==SessionPhase.Results)status.text="WAITING FOR THE HOST TO RETURN";
-                else if(room.ranked)status.text="SEARCHING FOR PLAYERS";
+                else if(room.ranked)status.text=room.players.Length==3 ? "WAITING FOR A RACE SLOT" : "WAITING FOR PLAYERS";
                 if(previousRevision!=room.revision)
                 {
                     previousRevision=room.revision;

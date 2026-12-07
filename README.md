@@ -39,7 +39,7 @@ Selecciona **Race Ball → Environment → Development** antes de entrar en Play
 
 ## Probar la compilación en LAN
 
-En **File → Build Profiles**, elige Windows x86-64 y ejecuta **Build** con las escenas habilitadas del proyecto. Conserva el ejecutable junto a su carpeta de datos. El mismo artefacto puede actuar como servidor dedicado o cliente. Usa la misma compilación en todos los dispositivos. Esta versión usa el protocolo de red 6. Usa esta revisión en el servidor y los clientes para que compartan la misma geometría y las plataformas móviles.
+En **File → Build Profiles**, elige Windows x86-64 y ejecuta **Build** con las escenas habilitadas del proyecto. Conserva el ejecutable junto a su carpeta de datos. El mismo artefacto puede actuar como servidor dedicado o cliente. Usa la misma compilación en todos los dispositivos. Esta versión usa el protocolo de red 7. Usa esta revisión en el servidor y los clientes para que compartan la misma geometría y las plataformas móviles.
 
 En el equipo servidor, crea un certificado con clave privada en formato PFX. Guarda el PFX, su contraseña y la carpeta de datos fuera de Unity. Para una LAN de prueba con OpenSSL 3, estos comandos generan un certificado de corta duración y exportan el PFX en el formato que leyó el runtime Mono de la compilación. OpenSSL solicita una contraseña durante la exportación.
 
@@ -65,7 +65,7 @@ $env:RACE_BALL_SERVER_DATA = 'D:\RaceBallServer\data'
 
 Usa PowerShell 7 para el ejemplo de contraseña. Comprueba que aparezca 'RACE BALL AUTHORITY LISTENING' en el registro. Permite TCP en el puerto elegido para los equipos autorizados de la LAN.
 
-Cada jugador puede abrir **Server Connection** desde **Online Multiplayer** o **Global Ranking**, introducir la dirección del servidor y la huella del certificado y pulsar **Save**. También puede abrir una consola cliente con la configuración siguiente. El valor de ejemplo de la huella debe sustituirse por el SHA-256 de 64 caracteres hexadecimales del certificado en DER.
+El operador configura el servidor antes de distribuir el cliente. Crea `Assets/StreamingAssets/RaceBallServer.json` para incluir la configuración al compilar, o colócalo junto a la compilación en `RaceBall_Data/StreamingAssets/RaceBallServer.json`. Usa la dirección accesible desde los clientes y la huella SHA-256 de 64 caracteres hexadecimales del certificado público en DER.
 
 ```powershell
 $env:RACE_BALL_ENV = 'production'
@@ -75,7 +75,7 @@ $env:RACE_BALL_SERVER_SHA256 = '<huella SHA-256>'
 .\RaceBall.exe
 ```
 
-El juego guarda la configuración introducida por interfaz en ese dispositivo. Si se proporcionan las variables de conexión, ambas se leen del entorno. El operador debe suministrar una dirección alcanzable y una huella válida.
+El archivo contiene `{"endpoint":"servidor:27777","certificateSha256":"<huella SHA-256>"}`. Las variables de conexión se leen primero si están presentes y el operador puede usarlas para pruebas. Los jugadores abren **Global Ranking** y esperan en la sala hasta llegar a tres. El servidor mantiene salas de espera aunque esté ocupada su única pista simultánea.
 
 El anfitrión crea la sala y comparte el código. El invitado entra en **Join Room**. En el lobby, el anfitrión elige la pista y cada jugador confirma **Ready**. En **Global Ranking**, tres jugadores disputan Neon Skyway, Cyber City, Volcanic Tech Arena y Cosmic Circuit en ese orden. Tras los resultados y, en el torneo, la premiación, todos deben votar **YES** para repetir. Un rechazo o el fin de la votación devuelve al lobby correspondiente.
 
@@ -85,7 +85,7 @@ Para probar un cliente desde el editor, arranca Unity desde una consola con las 
 
 ## Probar desde redes distintas
 
-Ejecuta la compilación dedicada en un equipo alcanzable desde Internet. Usa un TCP público encaminado al proceso o un túnel o VPN que permita a los jugadores alcanzar esa dirección. Si alojas en casa, la regla del router y el firewall deben permitir el puerto y el acceso depende del proveedor y del tipo de NAT. Los clientes usan el host accesible y la huella enviada por un canal de confianza. El código de sala identifica la sala dentro del servidor configurado.
+Ejecuta la compilación dedicada en un equipo alcanzable desde Internet. Usa un TCP público encaminado al proceso o un túnel o VPN que permita a los jugadores alcanzar esa dirección. Si alojas en casa, la regla del router y el firewall deben permitir el puerto y el acceso depende del proveedor y del tipo de NAT. Distribuye el cliente con la dirección accesible y la huella del certificado público en su configuración. El código de sala identifica la sala dentro del servidor configurado.
 
 ## Persistencia
 
@@ -98,7 +98,7 @@ El proceso atiende una sala o torneo simultáneo. Para una tabla común, todos l
 ## Solución de problemas
 
 - Si Unity no encuentra la música tras clonar, ejecuta `git lfs pull` y espera a que Unity importe los WAV.
-- Si el menú indica que el servidor no está configurado, inicia el cliente con `RACE_BALL_ENDPOINT` y `RACE_BALL_SERVER_SHA256`. Si la conexión falla, comprueba el acceso TCP y la huella del certificado del servidor.
+- Si Global Ranking indica que el servidor no está disponible, el operador debe comprobar `RaceBallServer.json` o las variables de entorno, el acceso TCP y la huella del certificado.
 - Para una prueba local puedes usar DEVELOPMENT desde el editor o un servidor PRODUCTION escuchando en `127.0.0.1`.
 
 ## Créditos

@@ -25,7 +25,7 @@ namespace RaceBall.Gameplay
             if (checkpointIndex == 0)
                 race.Finish();
             else
-                race.ReachCheckpoint(checkpointIndex, respawnPoint.position);
+                race.ReachCheckpoint(checkpointIndex, RespawnPosition);
         }
     }
 }

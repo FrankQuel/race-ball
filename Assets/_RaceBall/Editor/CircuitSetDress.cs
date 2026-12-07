@@ -226,16 +226,19 @@ namespace RaceBall.StageThree.Editor
             Vector3 right = rotation * Vector3.right;
             Vector3 fore = rotation * Vector3.forward;
             float depth = track == 3 ? 3.8f : 8 + variant * 1.7f;
-            mesh.Box(1, at - Vector3.up * 1.35f, new Vector3(7.8f - track * .3f, 1.36f, 5.25f), rotation);
-            mesh.Box(2, at - Vector3.up * 1.55f, new Vector3(8 - track * .3f, .31f, 5.56f), rotation);
+            if (track == 0)
+            {
+                mesh.Box(1, at - Vector3.up * 1.35f, new Vector3(7.8f, 1.36f, 5.25f), rotation);
+                mesh.Box(2, at - Vector3.up * 1.55f, new Vector3(8f, .31f, 5.56f), rotation);
+            }
             for (int s = -1; s <= 1; s += 2)
             {
-                Vector3 top = at + right * (s * 2.8f) - Vector3.up * 1.2f;
+                Vector3 top = at + right * (s * 2.8f) - Vector3.up * (track == 0 ? 1.2f : 2.4f);
                 Vector3 foot = at + fore * (variant == 2 ? 2.8f : 0) - Vector3.up * depth + right * s * 1.26f;
                 mesh.Beam(1, top, foot, 1.15f, 1.2f);
                 mesh.Beam(3, top + right * s * .47f, Vector3.Lerp(top, foot, .71f) + right * s * .47f, .19f, .14f);
             }
-            if (track == 3) mesh.Box(2, at - Vector3.up * (depth + .55f), new Vector3(4.8f, 1.4f, 3.9f), rotation);
+            if (track == 3) mesh.Box(2, at - Vector3.up * (depth + 1.25f), new Vector3(3.1f, 1.4f, 2.2f), rotation);
         }
 
         private void OverheadFrame(CircuitMesh mesh, Vector3 at, Quaternion frame, int district)

@@ -108,6 +108,9 @@ namespace RaceBall.StageThree.Editor
                     Enumerable.Range(1,route.required).All(id=>gates.Any(g=>g.CheckpointIndex==id)),
                     sceneName+" full route metadata, ordered mandatory gates and two authorized shortcuts");
                 PhaseSixVerification.CheckRoad(route, i);
+                CircuitCorrections.Check(route, Object.FindAnyObjectByType<TrackRace>(), gates);
+                Require(route.transform.Find("Refined track surface/Rounded driving deck/Legacy approaches") == null,
+                    sceneName + " keeps the existing jumps without added road links");
                 var refined = route.transform.Find("Refined track surface");
                 Require(refined != null && refined.GetComponentsInChildren<MeshCollider>().Length > 10 &&
                     refined.GetComponentsInChildren<MeshCollider>().All(c => c.sharedMesh == c.GetComponent<MeshFilter>().sharedMesh) &&
@@ -280,9 +283,20 @@ namespace RaceBall.StageThree.Editor
                 if (round >= 2)
                     foreach (var frame in PhaseSixVerification.CheckShuttleRide(game, round + 1)) yield return frame;
                 var authority = game.GetAuthority();
-                authority.Finish(game.LocalPlayer);
-                foreach (var frame in Wait(.3)) yield return frame;
                 var track = Object.FindAnyObjectByType<NetworkTrack>();
+                var gatesOnTrack = Object.FindObjectsByType<TrackGate>();
+                var localBall = Object.FindObjectsByType<MarbleController>()
+                    .Single(ball => ball.name == "Race Ball · " + game.LocalPlayer.name);
+                foreach (var gate in gatesOnTrack.Where(gate => gate.CheckpointIndex > 0
+                    && !gate.name.StartsWith("Shortcut checkpoint", StringComparison.Ordinal))
+                    .OrderBy(gate => gate.CheckpointIndex))
+                    track.Gate(gate, localBall.RB);
+                var goal = gatesOnTrack.Single(gate => gate.CheckpointIndex == 0);
+                Vector3 edge = ApproachFinish(goal, round % 2 == 0 ? .36f : -.36f);
+                Place(localBall.RB, edge, goal.transform.forward * 10f);
+                foreach (var frame in Until(() => game.LocalPlayer.times[round] >= 0,
+                    "physical finish trigger registers near the side of track " + (round + 1))) yield return frame;
+                foreach (var frame in Wait(.3)) yield return frame;
                 Require(track.Spectated != null && game.Room.phase == SessionPhase.Racing &&
                     RaceAudio.Instance.PlayingCue == RaceCatalog.Current.tracks[round].music,
                     "finisher spectates a live driver while race music continues");
@@ -319,10 +333,26 @@ namespace RaceBall.StageThree.Editor
             Require(RaceAudio.Instance.PlayingCue == null, "solo countdown plays no racing music");
             var race=Object.FindAnyObjectByType<TrackRace>();
             foreach(var frame in Until(()=>race.Running,"solo countdown releases the player"))yield return frame;
+            var soloFinish = Object.FindObjectsByType<TrackGate>().Single(gate => gate.CheckpointIndex == 0);
+            Place(race.Player.RB, ApproachFinish(soloFinish, -.32f), soloFinish.transform.forward * 10f);
+            foreach (var frame in Until(() => Object.FindObjectsByType<TMP_Text>()
+                .Any(label => label.text.Contains("MISSED CHECKPOINT 1")), "solo finish explains a missed checkpoint")) yield return frame;
+            Require(!race.Finished, "solo finish requires all checkpoints");
             foreach(var frame in Press(keyboard,Key.Escape))yield return frame;
             var cue = RaceCatalog.Current.tracks[0].music;
             Require(race.Paused && Time.timeScale == 0 && RaceAudio.Instance.PlayingCue == cue,
                 "single-player pause freezes race while retaining the track cue");
+        }
+
+        private static Vector3 ApproachFinish(TrackGate gate, float side)
+        {
+            var trigger = gate.GetComponent<BoxCollider>();
+            Vector3 local = trigger.center + new Vector3(trigger.size.x * side, 0, -trigger.size.z * .62f);
+            Vector3 position = gate.transform.TransformPoint(local);
+            if (Physics.Raycast(position + Vector3.up * 2f, Vector3.down, out var floor, 10f, 1 << 6,
+                QueryTriggerInteraction.Ignore))
+                position.y = floor.point.y + .57f;
+            return position;
         }
 
         private static IEnumerable CheckOnlineInput(Keyboard keyboard, string race)

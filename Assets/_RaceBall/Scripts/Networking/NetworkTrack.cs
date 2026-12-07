@@ -61,7 +61,6 @@ namespace RaceBall.StageThree
             var player = race.Player;
             Vector3 origin = player.RB.position;
             int count = session.Room.players.Length;
-            route?.ConfigureStartingGrid(count);
 
             // Keep the serialized player in slot zero; the other slots reuse the identical physical prefab hierarchy.
             var controllers = new MarbleController[count];

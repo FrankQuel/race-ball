@@ -20,13 +20,16 @@ namespace RaceBall.StageThree
         private readonly Dictionary<string, DriverInput> input = new();
         private static readonly int[] DefaultTracks = { 0, 1, 2, 3 };
         private readonly Func<double> clock;
+        private readonly Func<bool> raceSlotAvailable;
         private readonly double raceLimit;
         private readonly double finishGrace, voteLimit;
         private double deadline, rejectVoteAt;
         private bool authorityLoaded, rankedStarted;
-        public RaceAuthority(Func<double> clock, double raceLimit = 300, double finishGrace = 75, double voteLimit = 25)
+        public RaceAuthority(Func<double> clock, double raceLimit = 300, double finishGrace = 75,
+            double voteLimit = 25, Func<bool> raceSlotAvailable = null)
         {
             this.clock = clock;
+            this.raceSlotAvailable = raceSlotAvailable ?? (() => true);
             this.raceLimit = raceLimit;
             this.finishGrace = finishGrace;
             this.voteLimit = voteLimit;
@@ -83,7 +86,7 @@ namespace RaceBall.StageThree
             Room.players = Room.players.Append(player).ToArray();
             input[id] = new DriverInput();
             Publish();
-            if (Room.ranked && Room.players.Length == 3) Begin();
+            TryStartRanked();
             return null;
         }
 
@@ -190,6 +193,15 @@ namespace RaceBall.StageThree
                 if (Room.phase == SessionPhase.Vote) rejectVoteAt = clock() + 1;
             }
             Publish();
+        }
+
+        internal bool OpenRankedLobby => Room is { ranked: true, phase: SessionPhase.Lobby } && Room.players.Length < 3;
+        internal bool ReadyRankedLobby => Room is { ranked: true, phase: SessionPhase.Lobby }
+            && Room.players.Length == 3 && Room.players.All(player => player.connected);
+
+        internal void TryStartRanked()
+        {
+            if (ReadyRankedLobby && raceSlotAvailable()) Begin();
         }
 
         private void Begin()

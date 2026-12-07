@@ -27,6 +27,7 @@ namespace RaceBall.StageThree
 
         private static OnlineGame instance;
         private readonly List<Peer> peers = new();
+        private readonly List<RaceAuthority> rankedLobbies = new();
         private RaceAuthority authority;
         private ICompetitiveRepository store;
         private TcpListener listener;
@@ -132,15 +133,50 @@ namespace RaceBall.StageThree
             CreateAuthority();
         }
 
-        private void CreateAuthority()
+        private void CreateAuthority() => authority = NewAuthority();
+
+        private RaceAuthority NewAuthority()
         {
             double maximum = ReadDuration("RACE_BALL_RACE_LIMIT", 300, 90, 600);
             double grace = ReadDuration("RACE_BALL_FINISH_GRACE", 75, 15, 180);
             double ballot = ReadDuration("RACE_BALL_VOTE_SECONDS", 25, 8, 90);
-            authority = new RaceAuthority(() => Now, maximum, grace, ballot);
-            authority.Changed += Broadcast;
-            authority.LoadHeat += track => { if (RaceEnvironment.Dedicated) StartDedicatedTrack(track); };
-            authority.ValidateResult += SaveResults;
+            RaceAuthority session = null;
+            session = new RaceAuthority(() => Now, maximum, grace, ballot, () => session == authority);
+            session.Changed += () => Broadcast(session);
+            session.LoadHeat += track => { if (RaceEnvironment.Dedicated) StartDedicatedTrack(track); };
+            session.ValidateResult += SaveResults;
+            return session;
+        }
+
+        private RaceAuthority FindSession(string driverId)
+        {
+            bool HasDriver(RaceAuthority session) => session?.Room is { phase: not SessionPhase.Closed } current
+                && current.players.Any(driver => driver.id == driverId);
+            return HasDriver(authority) ? authority : rankedLobbies.FirstOrDefault(HasDriver);
+        }
+
+        private RaceAuthority FindRankedLobby()
+        {
+            if (authority.OpenRankedLobby) return authority;
+            RaceAuthority waitingRoom = rankedLobbies.FirstOrDefault(lobby => lobby.OpenRankedLobby);
+            if (waitingRoom != null) return waitingRoom;
+            if ((authority.Room == null || authority.Room.phase == SessionPhase.Closed) && rankedLobbies.Count == 0)
+                return authority;
+            waitingRoom = NewAuthority();
+            rankedLobbies.Add(waitingRoom);
+            return waitingRoom;
+        }
+
+        private void StartWaitingLobby()
+        {
+            rankedLobbies.RemoveAll(lobby => lobby.Room == null || lobby.Room.phase == SessionPhase.Closed);
+            if (authority.Room is { phase: not SessionPhase.Closed }) return;
+            RaceAuthority next = rankedLobbies.FirstOrDefault(lobby => lobby.ReadyRankedLobby);
+            if (next == null) return;
+            rankedLobbies.Remove(next);
+            runtime = null;
+            authority = next;
+            authority.TryStartRanked();
         }
 
         private static double ReadDuration(string setting, double fallback, double minimum, double maximum)
@@ -185,37 +221,12 @@ namespace RaceBall.StageThree
             SceneManager.LoadSceneAsync(RaceCatalog.Current.tracks[track].scene, LoadSceneMode.Single);
         }
 
-        internal bool ConfigureServer(string endpoint, string pin, out string error)
-        {
-            if (Pending || room != null)
-            {
-                error = "Leave the current room before changing servers.";
-                return false;
-            }
-            if (!RaceServerSettings.Save(endpoint, pin, out error)) return false;
-            if (link != null)
-            {
-                link.Closed -= ConnectionLost;
-                link.Received -= Receive;
-                link.Dispose();
-                link = null;
-            }
-            authenticated = false;
-            board = Array.Empty<RankingRow>();
-            bestPing = 10d;
-            offset = 0;
-            feedback = "";
-            return true;
-        }
-
         private void Connect()
         {
-            endpoint = RaceServerSettings.Endpoint;
-            if (!RaceServerSettings.TryParse(endpoint, RaceServerSettings.Fingerprint, out string host,
-                out endpointPort, out fingerprint))
+            if (!RaceServerSettings.TryLoad(out endpoint, out string host, out endpointPort, out fingerprint))
             {
                 waiting = reconnecting = false;
-                feedback = "Race servers are not configured for this installation.";
+                feedback = "Race server unavailable. Try again later.";
                 return;
             }
 
@@ -239,8 +250,12 @@ namespace RaceBall.StageThree
             }
         }
 
-        private void SendRequest() => link?.Send(new SessionMessage
-        { type = pendingCommand, code = pendingCode, name = RaceSave.DisplayName, value = RaceSave.Data.equipped });
+        private void SendRequest()
+        {
+            if (pendingCommand == null) return;
+            link?.Send(new SessionMessage
+            { type = pendingCommand, code = pendingCode, name = RaceSave.DisplayName, value = RaceSave.Data.equipped });
+        }
 
         public void Command(string type, int value = 0, bool ready = false)
         {
@@ -309,7 +324,9 @@ namespace RaceBall.StageThree
         public void Leave(bool goMenu = false)
         {
             bool resetPractice = localSession && room != null && !leaving;
-            if (!localSession && room != null && !leaving) Command("leave");
+            if (!localSession && !leaving && (room != null || (waiting && authenticated && pendingCommand != "board")))
+                link?.Send(new SessionMessage { type = "leave" });
+            pendingCommand = null;
             leaving = true;
             waiting = reconnecting = false;
             room = null;
@@ -449,19 +466,21 @@ namespace RaceBall.StageThree
             }
         }
 
-        private void Broadcast()
+        private void Broadcast(RaceAuthority session)
         {
+            RaceRoom snapshot = session.Room;
             if (localSession)
             {
-                if (!leaving) SetRoom(authority.Room);
+                if (!leaving) SetRoom(snapshot);
                 return;
             }
-            if (authority?.Room == null) return;
-            room = authority.Room;
-            TransformSample[] movers = runtime?.ObstacleSnapshot();
+            if (snapshot == null) return;
+            bool active = session == authority;
+            if (active) room = snapshot;
+            TransformSample[] movers = active && snapshot.phase == SessionPhase.Racing ? runtime?.ObstacleSnapshot() : null;
             foreach (var peer in peers)
-                if (peer.id != null && room.players.Any(p => p.id == peer.id))
-                    peer.link.Send(new SessionMessage { type = "room", room = room, obstacles = movers });
+                if (peer.id != null && snapshot.players.Any(p => p.id == peer.id))
+                    peer.link.Send(new SessionMessage { type = "room", room = snapshot, obstacles = movers });
         }
 
         private void SaveResults(RaceRoom session)
@@ -546,6 +565,7 @@ namespace RaceBall.StageThree
             }
             if (message.type == "board") { peer.link.Send(new SessionMessage { type = "board", board = store.Board() }); return; }
 
+            RaceAuthority session = FindSession(peer.id);
             string error;
             if (message.type is "create" or "join" or "queue" or "reconnect")
             {
@@ -553,9 +573,11 @@ namespace RaceBall.StageThree
                 RankingRow record = store.Find(peer.id);
                 if ((skin == 5 && record.online == 0) || (skin == 6 && record.completed == 0) || (skin == 7 && record.wins == 0)
                     || (skin == 8 && record.wins < 3)) skin = 0;
-                error = authority.Join(peer.id, SafeName(message.name), skin, message.type, message.code ?? "");
+                session ??= message.type == "queue" ? FindRankedLobby() : authority;
+                error = session.Join(peer.id, SafeName(message.name), skin, message.type, message.code ?? "");
             }
-            else error = authority.Command(peer.id, message);
+            else error = session != null ? session.Command(peer.id, message)
+                : message.type == "leave" ? null : "A room is required.";
             if (error != null) peer.link.Send(new SessionMessage { type = "error", error = error });
         }
 
@@ -586,7 +608,7 @@ namespace RaceBall.StageThree
                     if (!peer.link.Dead && (peer.account != null || Now - peer.joined < 13d)) continue;
                     peer.link.Dispose();
                     peers.RemoveAt(i);
-                    if (peer.id != null && !peers.Any(x => x.id == peer.id)) authority.Remove(peer.id, false);
+                    if (peer.id != null && !peers.Any(x => x.id == peer.id)) FindSession(peer.id)?.Remove(peer.id, false);
                 }
             }
             else link?.Pump();
@@ -603,10 +625,11 @@ namespace RaceBall.StageThree
             }
 
             authority?.Tick();
+            if (listener != null) StartWaitingLobby();
             if (listener != null && room?.phase == SessionPhase.Racing && Now - simBroadcast > .066)
             {
                 simBroadcast = Now;
-                Broadcast();
+                Broadcast(authority);
             }
 
             if (requestedScene != null && !SceneTransitionManager.Busy && SceneTransitionManager.Navigate(requestedScene))

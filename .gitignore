@@ -31,5 +31,6 @@
 .env.*
 raceball-*.json
 ranking-development.json
+RaceBallServer.json
 *.json.bak
 *.json.tmp

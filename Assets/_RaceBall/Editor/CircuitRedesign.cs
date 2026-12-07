@@ -133,90 +133,6 @@ namespace RaceBall.StageThree.Editor
             Debug.Log($"RACEBALL6 {id}: {continuous.Count} curved road sections, {alternate.Count} alternate sections, {transfers.Count} shuttles.");
         }
 
-        public static void RepairLegacyApproaches()
-        {
-            foreach (int track in new[] { 2, 4 })
-            {
-                string id = $"Track{track:00}";
-                var scene = EditorSceneManager.OpenScene(Root + "Scenes/Tracks/" + id + ".unity");
-                var route = Object.FindAnyObjectByType<TrackRoute>();
-                Transform revised = route.transform.Find(Surface).Find(SurfaceMarker);
-                if (revised.Find("Legacy approaches") != null) continue;
-                Vector3 entry = revised.GetChild(0).position;
-                int join = Enumerable.Range(0, route.waypoints.Length)
-                    .OrderBy(i => (route.waypoints[i] - entry).sqrMagnitude).First();
-                Physics.SyncTransforms();
-                var approaches = FindLegacyGaps(route.waypoints.Take(join + 1).ToArray());
-
-                var repairs = new GameObject("Legacy approaches").transform;
-                repairs.SetParent(revised, false);
-                var materials = CircuitSetDress.Palette(track - 1);
-                var support = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>("Assets/ThirdParty/MarbleRacing/Materials/Track.physicMaterial");
-                string asset = $"{Geometry}/{id} driving surface.asset";
-                for (int i = 0; i < approaches.Count; i++)
-                    BuildMeshes(approaches[i], repairs, asset, materials, support, track, false, (i + 1) * 1000);
-                EditorSceneManager.MarkSceneDirty(scene);
-                if (!EditorSceneManager.SaveScene(scene)) throw new InvalidOperationException($"Could not save approach repairs in {id}.");
-                Debug.Log($"RACEBALL6 {id}: {approaches.Count} legacy links with matching collision.");
-            }
-            RaceBallEntry.Restore();
-            AssetDatabase.SaveAssets();
-        }
-
-        private static List<List<Sample>> FindLegacyGaps(Vector3[] waypoints)
-        {
-            var points = new List<Vector3>();
-            var surface = new List<float?>();
-            for (int i = 0; i < waypoints.Length - 1; i++)
-            {
-                Vector3 from = waypoints[i], to = waypoints[i + 1];
-                int sections = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(from, to) / 1.0f));
-                for (int s = 0; s < sections; s++)
-                {
-                    Vector3 location = Vector3.Lerp(from, to, (float)s / sections);
-                    points.Add(location);
-                    bool hasDeck = Physics.Raycast(location + Vector3.up * 1.45f, Vector3.down, out RaycastHit hit,
-                        3.35f, 1 << DeckLayer, QueryTriggerInteraction.Ignore);
-                    surface.Add(hasDeck ? hit.point.y : null);
-                }
-            }
-
-            var links = new List<List<Sample>>();
-            int first = 1;
-            while (first < points.Count - 1)
-            {
-                if (surface[first].HasValue || !surface[first - 1].HasValue)
-                {
-                    first++;
-                    continue;
-                }
-                int last = first + 1;
-                while (last < points.Count && !surface[last].HasValue) last++;
-                if (last < points.Count && last - first >= 5)
-                {
-                    var lane = new List<Span>();
-                    Vector3 previous = points[first - 1];
-                    previous.y = surface[first - 1].Value - .028f;
-                    float target = surface[last].Value - .028f;
-                    Vector3 start = previous;
-                    for (int i = first + 1; i <= last; i += 2)
-                    {
-                        Vector3 current = points[i];
-                        current.y = Mathf.Lerp(start.y, target, (float)(i - first + 1) / (last - first + 1));
-                        lane.Add(new Span { from = previous, to = current, width = 4.9f });
-                        previous = current;
-                    }
-                    Vector3 destination = points[last];
-                    destination.y = target;
-                    if ((destination - previous).sqrMagnitude > .05f)
-                        lane.Add(new Span { from = previous, to = destination, width = 4.9f });
-                    if (lane.Count > 0) links.Add(Smooth(lane, 0, lane.Count));
-                }
-                first = last;
-            }
-            return links;
-        }
-
         private static List<Span> Read(IEnumerable<Transform> parts, string name)
         {
             var spans = new List<Span>();
@@ -502,18 +418,21 @@ namespace RaceBall.StageThree.Editor
             rails.Save("Transfer supports and travel guide", parent, asset, palette);
         }
 
-        private static void RelocateLegacyScenery(TrackRoute route, (Vector3 A, Vector3 B)[] road, string scene, int track)
+        internal static void RelocateLegacyScenery(TrackRoute route, (Vector3 A, Vector3 B)[] road, string scene, int track)
         {
             var full = road.Concat(route.waypoints.Zip(route.waypoints.Skip(1),
                 (a, b) => (A: a, B: b))).ToArray();
-            foreach (Renderer renderer in Object.FindObjectsByType<Renderer>())
+            foreach (Transform item in Object.FindObjectsByType<Transform>())
             {
-                Transform item = renderer.transform;
-                if (item.IsChildOf(route.transform) || item.name is not ("Technology Tower" or "Amethyst Planet" or "Ice Moon" or "Orbital Station Core")) continue;
-                if (item.GetComponentInParent<Collider>() != null || item.GetComponentsInChildren<Collider>().Any(collider => collider.enabled)) continue;
-                Bounds box = renderer.bounds;
+                bool district = item.name is "Technology Tower" or "Amethyst Planet" or "Ice Moon" or
+                    "Orbital Station Core" or "Recessed service module";
+                if (!district || item.GetComponentsInChildren<Collider>().Any(collider => collider.enabled)) continue;
+                Renderer[] renderers = item.GetComponentsInChildren<Renderer>();
+                if (renderers.Length == 0) continue;
+                Bounds box = renderers[0].bounds;
+                foreach (Renderer renderer in renderers) box.Encapsulate(renderer.bounds);
                 float radius = new Vector2(box.extents.x, box.extents.z).magnitude;
-                float clearance = radius + (track == 4 ? 24f : 13f);
+                float clearance = radius + (item.name == "Recessed service module" ? 10f : track == 4 ? 24f : 15f);
                 var nearest = full.OrderBy(span => Distance(box.center, span.A, span.B)).First();
                 if (Distance(box.center, nearest.A, nearest.B) >= clearance) continue;
                 Vector3 side = Vector3.Cross(Vector3.up, Flat(nearest.B - nearest.A));

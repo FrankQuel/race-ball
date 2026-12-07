@@ -55,6 +55,11 @@ namespace RaceBall.StageTwo
             if (checkpoint != null) checkpoint.text = $"CHECKPOINT  {index} / {checkpointTotal}";
         }
 
+        public void ShowMissingCheckpoint(int next)
+        {
+            if (checkpoint != null) checkpoint.text = $"MISSED CHECKPOINT {next} / {checkpointTotal}";
+        }
+
         public static string Format(int milliseconds) =>
             $"{milliseconds / 60000:00}:{milliseconds / 1000 % 60:00}.{milliseconds % 1000:000}";
 
