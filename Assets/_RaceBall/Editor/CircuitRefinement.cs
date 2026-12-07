@@ -316,9 +316,13 @@ namespace RaceBall.StageThree.Editor
             return rise;
         }
 
-        public static void CheckArmClearances()
+        public static void CheckArmClearances() => CheckArmClearances(1);
+
+        public static void CheckRedesignedArmClearances() => CheckArmClearances(2);
+
+        private static void CheckArmClearances(int firstTrack)
         {
-            for (int i = 1; i <= 4; i++)
+            for (int i = firstTrack; i <= 4; i++)
             {
                 string track = $"Track{i:00}";
                 var scene = EditorSceneManager.OpenScene(Root + "Scenes/Tracks/" + track + ".unity");

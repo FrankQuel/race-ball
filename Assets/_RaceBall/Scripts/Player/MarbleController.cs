@@ -19,6 +19,8 @@ public sealed class MarbleController : MonoBehaviour
 
     private Vector2 drive;
     private bool jumpQueued;
+    private RaceBall.Gameplay.TrackMover riding;
+    private Vector3 platformVelocity;
 
     public static Vector2 ReadDrive()
     {
@@ -48,11 +50,29 @@ public sealed class MarbleController : MonoBehaviour
     public void ApplyDrive(Vector3 worldDirection, bool jump)
     {
         bool grounded = Physics.CheckSphere(RB.position, groundCheckRadius, groundLayer, QueryTriggerInteraction.Ignore);
+        CarryOnPlatform(grounded);
         if (worldDirection.sqrMagnitude > .01f)
             RB.AddForce(worldDirection.normalized * (grounded ? moveSpeed : airSpeed));
         if (jump && grounded)
             RB.AddForce(Vector3.up * jumpAmount, ForceMode.Impulse);
         RB.AddForce(Physics.gravity * ((gravityScale - 1f) * RB.mass));
+    }
+
+    private void CarryOnPlatform(bool grounded)
+    {
+        if (!grounded || !Physics.Raycast(RB.position, Vector3.down, out RaycastHit contact,
+            groundCheckRadius + .12f, groundLayer, QueryTriggerInteraction.Ignore)
+            || contact.rigidbody == null || !contact.rigidbody.TryGetComponent(out RaceBall.Gameplay.TrackMover platform)
+            || !platform.IsShuttle)
+        {
+            riding = null;
+            return;
+        }
+
+        Vector3 velocity = platform.SurfaceVelocity;
+        if (platform == riding) RB.linearVelocity += velocity - platformVelocity;
+        riding = platform;
+        platformVelocity = velocity;
     }
 
     public void ClearInput()

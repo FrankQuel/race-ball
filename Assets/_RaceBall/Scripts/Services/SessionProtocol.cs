@@ -45,7 +45,7 @@ namespace RaceBall.StageThree
     [Serializable]
     public sealed class SessionMessage
     {
-        public const int Current = 5;
+        public const int Current = 6;
         public int version = Current;
         public string type, name, token, code, error, id;
         public int value, sequence, online, ranked, wins;

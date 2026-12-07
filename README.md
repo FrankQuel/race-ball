@@ -17,7 +17,7 @@ Añade la carpeta clonada a Unity Hub. Abre **Assets → _RaceBall → Scenes �
 
 ## Entornos
 
-**PRODUCTION** es el valor predeterminado en el editor y la compilación. En Unity puedes alternar con **Race Ball → Environment** antes de pulsar **Play**. Si defines la variable de entorno, esta selección tiene prioridad sobre el menú.
+**PRODUCTION** es el valor predeterminado en el editor y la compilación. En Unity puedes alternar con **Race Ball → Environment** antes de pulsar **Play**. **Race Ball → Open Title Screen** abre la escena inicial y la configura como entrada de Play Mode. Si defines la variable de entorno, esta selección tiene prioridad sobre el menú.
 
 ```powershell
 $env:RACE_BALL_ENV = 'development'
@@ -39,7 +39,7 @@ Selecciona **Race Ball → Environment → Development** antes de entrar en Play
 
 ## Probar la compilación en LAN
 
-En **File → Build Profiles**, elige Windows x86-64 y ejecuta **Build** con las escenas habilitadas del proyecto. Conserva el ejecutable junto a su carpeta de datos. El mismo artefacto puede actuar como servidor dedicado o cliente. Usa la misma compilación en todos los dispositivos. Esta versión usa el protocolo de red 5.
+En **File → Build Profiles**, elige Windows x86-64 y ejecuta **Build** con las escenas habilitadas del proyecto. Conserva el ejecutable junto a su carpeta de datos. El mismo artefacto puede actuar como servidor dedicado o cliente. Usa la misma compilación en todos los dispositivos. Esta versión usa el protocolo de red 6. Usa esta revisión en el servidor y los clientes para que compartan la misma geometría y las plataformas móviles.
 
 En el equipo servidor, crea un certificado con clave privada en formato PFX. Guarda el PFX, su contraseña y la carpeta de datos fuera de Unity. Para una LAN de prueba con OpenSSL 3, estos comandos generan un certificado de corta duración y exportan el PFX en el formato que leyó el runtime Mono de la compilación. OpenSSL solicita una contraseña durante la exportación.
 
@@ -65,7 +65,7 @@ $env:RACE_BALL_SERVER_DATA = 'D:\RaceBallServer\data'
 
 Usa PowerShell 7 para el ejemplo de contraseña. Comprueba que aparezca 'RACE BALL AUTHORITY LISTENING' en el registro. Permite TCP en el puerto elegido para los equipos autorizados de la LAN.
 
-Cada jugador abre una consola cliente y configura el mismo servidor y la huella recibida del operador. El valor de ejemplo de la huella debe sustituirse por el SHA-256 de 64 caracteres hexadecimales del certificado en DER.
+Cada jugador puede abrir **Server Connection** desde **Online Multiplayer** o **Global Ranking**, introducir la dirección del servidor y la huella del certificado y pulsar **Save**. También puede abrir una consola cliente con la configuración siguiente. El valor de ejemplo de la huella debe sustituirse por el SHA-256 de 64 caracteres hexadecimales del certificado en DER.
 
 ```powershell
 $env:RACE_BALL_ENV = 'production'
@@ -74,6 +74,8 @@ $env:RACE_BALL_ENDPOINT = '192.168.1.12:27777'
 $env:RACE_BALL_SERVER_SHA256 = '<huella SHA-256>'
 .\RaceBall.exe
 ```
+
+El juego guarda la configuración introducida por interfaz en ese dispositivo. Si se proporcionan las variables de conexión, ambas se leen del entorno. El operador debe suministrar una dirección alcanzable y una huella válida.
 
 El anfitrión crea la sala y comparte el código. El invitado entra en **Join Room**. En el lobby, el anfitrión elige la pista y cada jugador confirma **Ready**. En **Global Ranking**, tres jugadores disputan Neon Skyway, Cyber City, Volcanic Tech Arena y Cosmic Circuit en ese orden. Tras los resultados y, en el torneo, la premiación, todos deben votar **YES** para repetir. Un rechazo o el fin de la votación devuelve al lobby correspondiente.
 

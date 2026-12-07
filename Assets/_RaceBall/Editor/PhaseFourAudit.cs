@@ -134,14 +134,14 @@ namespace RaceBall.StageThree.Editor
                 if (stage == "after")
                 {
                     InspectBarrierSweeps(route, track);
-                    WriteDrivingProbe(track, points);
+                    WriteDrivingProbe(Path.GetDirectoryName(directory), track, points);
                 }
                 Object.DestroyImmediate(camera.gameObject);
             }
             EditorSceneManager.OpenScene("Assets/_RaceBall/Scenes/Menus/MainMenu.unity");
         }
 
-        private static void WriteDrivingProbe(string track, Vector3[] points)
+        private static void WriteDrivingProbe(string reviewPath, string track, Vector3[] points)
         {
             var jump = new bool[points.Length - 1];
             for (int i = 0; i < jump.Length; i++)
@@ -149,7 +149,7 @@ namespace RaceBall.StageThree.Editor
                 Vector3 middle = Vector3.Lerp(points[i], points[i + 1], .5f) + Vector3.up * 1.6f;
                 jump[i] = !Physics.Raycast(middle, Vector3.down, 3.6f, 1 << 6, QueryTriggerInteraction.Ignore);
             }
-            string path = Path.Combine(Path.GetTempPath(), "RaceBall4", "DriverPaths");
+            string path = Path.Combine(reviewPath, "DriverPaths");
             Directory.CreateDirectory(path);
             File.WriteAllText(Path.Combine(path, track + ".json"), JsonUtility.ToJson(new DriverPath { points = points, jumpAfter = jump }));
         }

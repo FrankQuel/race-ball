@@ -185,13 +185,34 @@ namespace RaceBall.StageThree
             SceneManager.LoadSceneAsync(RaceCatalog.Current.tracks[track].scene, LoadSceneMode.Single);
         }
 
+        internal bool ConfigureServer(string endpoint, string pin, out string error)
+        {
+            if (Pending || room != null)
+            {
+                error = "Leave the current room before changing servers.";
+                return false;
+            }
+            if (!RaceServerSettings.Save(endpoint, pin, out error)) return false;
+            if (link != null)
+            {
+                link.Closed -= ConnectionLost;
+                link.Received -= Receive;
+                link.Dispose();
+                link = null;
+            }
+            authenticated = false;
+            board = Array.Empty<RankingRow>();
+            bestPing = 10d;
+            offset = 0;
+            feedback = "";
+            return true;
+        }
+
         private void Connect()
         {
-            endpoint = RaceEnvironment.Read("RACE_BALL_ENDPOINT");
-            fingerprint = RaceEnvironment.Read("RACE_BALL_SERVER_SHA256").Replace(":", "").Replace("-", "");
-            int split = endpoint.LastIndexOf(':');
-            if (split < 1 || !int.TryParse(endpoint.Substring(split+1), out endpointPort) || endpointPort is < 1 or > 65535
-                || fingerprint.Length != 64 || fingerprint.Any(c => !Uri.IsHexDigit(c)))
+            endpoint = RaceServerSettings.Endpoint;
+            if (!RaceServerSettings.TryParse(endpoint, RaceServerSettings.Fingerprint, out string host,
+                out endpointPort, out fingerprint))
             {
                 waiting = reconnecting = false;
                 feedback = "Race servers are not configured for this installation.";
@@ -204,7 +225,7 @@ namespace RaceBall.StageThree
                 string suffix = BitConverter.ToString(digest.ComputeHash(Encoding.UTF8.GetBytes(endpoint + "/" + fingerprint))).Replace("-", "");
                 tokenFile = Path.Combine(Application.persistentDataPath, "raceball-" + suffix.Substring(0, 24) + ".key");
                 string token = File.Exists(tokenFile) ? File.ReadAllText(tokenFile).Trim() : "";
-                link = new TlsSessionLink(endpoint.Substring(0, split), endpointPort, fingerprint);
+                link = new TlsSessionLink(host, endpointPort, fingerprint);
                 link.Received += Receive;
                 link.Closed += ConnectionLost;
                 authenticated = false;

@@ -32,7 +32,7 @@ namespace RaceBall.StageThree.Editor
             {
                 if (state != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(RunKey,false)) return;
                 check = Play();
-                timeout = EditorApplication.timeSinceStartup + 170;
+                timeout = EditorApplication.timeSinceStartup + 200;
                 Application.logMessageReceived += Observe;
                 EditorApplication.update += Tick;
             };
@@ -43,7 +43,9 @@ namespace RaceBall.StageThree.Editor
             Environment.SetEnvironmentVariable("RACE_BALL_ENV","development");
             CoreAndScenes();
             PhaseFiveVerification.CheckAuthority();
-            EditorSceneManager.OpenScene("Assets/_RaceBall/Scenes/Menus/MainMenu.unity");
+            PhaseSixVerification.CheckEntryAndServer();
+            EditorSceneManager.playModeStartScene = null;
+            EditorSceneManager.OpenScene("Assets/_RaceBall/Scenes/Menus/TitleScreen.unity");
             var view=EditorWindow.GetWindow(typeof(UnityEditor.Editor).Assembly.GetType("UnityEditor.GameView"));
             view.position=new Rect(40,40,1280,748);
             SessionState.SetBool(RunKey,true);
@@ -105,6 +107,7 @@ namespace RaceBall.StageThree.Editor
                     gates.Count(g=>g.name.StartsWith("Shortcut checkpoint",StringComparison.Ordinal))==2 &&
                     Enumerable.Range(1,route.required).All(id=>gates.Any(g=>g.CheckpointIndex==id)),
                     sceneName+" full route metadata, ordered mandatory gates and two authorized shortcuts");
+                PhaseSixVerification.CheckRoad(route, i);
                 var refined = route.transform.Find("Refined track surface");
                 Require(refined != null && refined.GetComponentsInChildren<MeshCollider>().Length > 10 &&
                     refined.GetComponentsInChildren<MeshCollider>().All(c => c.sharedMesh == c.GetComponent<MeshFilter>().sharedMesh) &&
@@ -161,6 +164,14 @@ namespace RaceBall.StageThree.Editor
         {
             foreach(var frame in Wait(.5))yield return frame;
             var keyboard=InputSystem.AddDevice<Keyboard>();
+            Require(SceneManager.GetActiveScene().name == "TitleScreen", "Play Mode opens Title Screen");
+            foreach (var frame in Press(keyboard, Key.Enter)) yield return frame;
+            foreach (var frame in Until(() => GameObject.Find("Player Profile Overlay") != null, "Enter opens the player profile")) yield return frame;
+            var profile = GameObject.Find("Player name").GetComponent<TMP_InputField>();
+            if (string.IsNullOrEmpty(profile.text)) profile.text = "QA Driver";
+            Click("CONTINUE");
+            foreach (var frame in Until(() => SceneManager.GetActiveScene().name == "MainMenu" &&
+                !SceneTransitionManager.Busy, "profile confirmation opens Main Menu")) yield return frame;
             Click("BallCustomization Button");
             foreach (var frame in Until(() => GameObject.Find("BallCustomization") != null &&
                 Object.FindAnyObjectByType<BallPreview>() != null, "existing skin menu and 3D preview open")) yield return frame;
@@ -266,6 +277,8 @@ namespace RaceBall.StageThree.Editor
                 foreach (var frame in Until(() => game.Room?.heat == round && game.Room.phase == SessionPhase.Racing &&
                     !SceneTransitionManager.Busy && game.ServerClock > game.Room.startsAt + .25,
                     "ranked heat launches " + (round + 1))) yield return frame;
+                if (round >= 2)
+                    foreach (var frame in PhaseSixVerification.CheckShuttleRide(game, round + 1)) yield return frame;
                 var authority = game.GetAuthority();
                 authority.Finish(game.LocalPlayer);
                 foreach (var frame in Wait(.3)) yield return frame;

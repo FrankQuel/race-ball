@@ -43,7 +43,20 @@ namespace RaceBall.StageThree.Editor
             foreach (TrackGate gate in route.GetComponentsInChildren<TrackGate>().Where(g => g.name.StartsWith("Shortcut checkpoint")))
                 MaintenanceBay(gate);
 
-            float spacing = track == 3 ? 52 : 44;
+            BuildDistricts();
+        }
+
+        internal void ReplaceDistricts(Transform architecture)
+        {
+            root = architecture;
+            foreach (Transform sector in root.Cast<Transform>().Where(child => child.name.StartsWith("Sector ", StringComparison.Ordinal)).ToArray())
+                UnityEngine.Object.DestroyImmediate(sector.gameObject);
+            BuildDistricts();
+        }
+
+        private void BuildDistricts()
+        {
+            float spacing = track == 3 ? 59 : 45;
             for (float distance = 25; distance < run[^1] - 20; distance += spacing)
             {
                 Vector3 center = Along(distance, out Vector3 forward) - Vector3.up * .52f;
@@ -52,13 +65,13 @@ namespace RaceBall.StageThree.Editor
                 int district = Mathf.Min(3, (int)(distance / run[^1] * 4));
                 int variant = Sectors % 4;
                 float side = ((Sectors + district) % 2 == 0 ? 1f : -1f);
-                int foregroundClearance = track == 3 ? 21 : track == 1 ? 11 : 12;
-                float foregroundDistance = (track == 3 ? 23 : 14) + variant * 2;
+                int foregroundClearance = track == 3 ? 25 : track == 1 ? 19 : 17;
+                float foregroundDistance = (track == 3 ? 30 : 22) + variant * 2;
                 Vector3 site = ClearSite(center, lateral * side, foregroundClearance, foregroundDistance);
-                Vector3 backdrop = ClearSite(center + forward * (22 + variant * 3), -lateral * side, 14, 33 + district * 7);
+                Vector3 backdrop = ClearSite(center + forward * (22 + variant * 3), -lateral * side, 23, 49 + district * 8);
                 var sector = new CircuitMesh(center, palette.Length);
                 TrackUnderpinning(sector, center, frame, variant);
-                if (variant == 1) OverheadFrame(sector, center, frame, district);
+                if (variant == 1 && track != 3) OverheadFrame(sector, center, frame, district);
                 switch (track)
                 {
                     case 0: SkyDistrict(sector, site, backdrop, frame, district, variant); break;
@@ -86,8 +99,10 @@ namespace RaceBall.StageThree.Editor
 
         private Vector3 ClearSite(Vector3 origin, Vector3 side, float footprint, float preferred)
         {
+            side = Flat(side);
+            if (side.sqrMagnitude < .1f) side = Vector3.right;
             Vector3 place = origin + side * preferred;
-            for (int attempt = 0; attempt < 9; attempt++)
+            for (int attempt = 0; attempt < 80; attempt++)
             {
                 bool clear = true;
                 for (int i = 1; i < samples.Length; i++)
@@ -98,7 +113,10 @@ namespace RaceBall.StageThree.Editor
                 if (clear) return place;
                 place += side * 4.5f;
             }
-            return place;
+            var envelope = new Bounds(samples[0], Vector3.zero);
+            foreach (Vector3 point in samples) envelope.Encapsulate(point);
+            return new Vector3(envelope.max.x + footprint + 12f, origin.y,
+                Mathf.Clamp(origin.z, envelope.min.z, envelope.max.z));
         }
 
         private static float DistanceToLane(Vector3 place, Vector3 start, Vector3 end)
@@ -273,7 +291,7 @@ namespace RaceBall.StageThree.Editor
             float height = 33 + 5 * variant + 2 * quarter;
             Tower(mesh, site + Vector3.up * floor, rotation, 7 + variant, height, variant + quarter);
             Vector3 outwards = Flat(site - center);
-            Vector3 wing = ClearSite(site + rotation * Vector3.forward * 11, outwards, 8f, 9.5f) + Vector3.up * floor;
+            Vector3 wing = ClearSite(site + rotation * Vector3.forward * 11, outwards, 17f, 16f) + Vector3.up * floor;
             Tower(mesh, wing, rotation, 5.3f, height * .7f, variant + 1);
             float bridge = BridgeElevation(site, wing, site.y + floor + height * .58f);
             if (bridge < Mathf.Min(site.y + floor + height * .9f, wing.y + height * .62f))
@@ -284,7 +302,7 @@ namespace RaceBall.StageThree.Editor
                 mesh.Beam(3, left + Vector3.up * .64f, right + Vector3.up * .64f, 1.98f, .11f);
             }
             Tower(mesh, backdrop - Vector3.up * 26, rotation, 12, 59 + quarter * 5, variant + 2);
-            Vector3 farWing = ClearSite(backdrop + rotation * Vector3.forward * 17, Flat(backdrop - center), 14f, 12f);
+            Vector3 farWing = ClearSite(backdrop + rotation * Vector3.forward * 17, Flat(backdrop - center), 20f, 18f);
             Tower(mesh, farWing - Vector3.up * 31, rotation, 10, 43 + variant * 4, quarter + 4);
         }
 
@@ -409,14 +427,17 @@ namespace RaceBall.StageThree.Editor
             Vector3 outward = Flat(backdrop - trackCenter);
             bool hasRings = variant != 0;
             float planetRadius = radius * (variant % 2 == 0 ? 1.28f : 1.53f);
-            Vector3 planetSite = variant % 2 == 0 ? backdrop + rotation * new Vector3(22, 12, 17) : backdrop - Vector3.up * 10;
-            planetSite = ClearSite(planetSite, outward, planetRadius * (hasRings ? 1.40f : 1f) + 6.5f, 0);
-            Planet(mesh, planetSite, planetRadius, station, hasRings);
+            if (Sectors % 13 == 3)
+            {
+                Vector3 distant = backdrop + outward * 125f - Vector3.up * (45 + quarter * 12);
+                Vector3 planetSite = ClearSite(distant, outward, planetRadius * 1.7f + 19f, 0);
+                Planet(mesh, planetSite, planetRadius * 1.7f, station, hasRings);
+            }
 
             float scale = variant % 2 == 0 ? 1.25f + quarter * .19f : .9f;
             Vector3 satelliteSite = backdrop + Vector3.up * 7;
             if (variant % 2 != 0) satelliteSite += rotation * new Vector3(0, 7, -18);
-            satelliteSite = ClearSite(satelliteSite, outward, 10f * scale + 5, 0);
+            satelliteSite = ClearSite(satelliteSite, outward, 10f * scale + 15f, 6f);
             Satellite(mesh, satelliteSite, station, scale);
         }
 
