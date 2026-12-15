@@ -4,15 +4,15 @@
 |---|---|---|
 | PostgreSQL 18 (clúster propio) | `127.0.0.1:55432`, datos en `race-ball-api\.local\pgdata` | No |
 | API Race Ball (.NET) | `http://127.0.0.1:5080` | `https://maseraid.tail53c0b6.ts.net:8443` |
-| Servidor dedicado del juego | `127.0.0.1:27777`, PRODUCTION, almacenamiento `remote` | `maseraid.tail53c0b6.ts.net:27778` |
+| Servidor dedicado del juego (Netcode for GameObjects, UDP + DTLS) | UDP `27777` en la IP de Tailscale (`-Bind tailscale`), PRODUCTION, almacenamiento `remote` | Directo: `maseraid.tail53c0b6.ts.net:27777` (UDP; regla de firewall solo para 100.64.0.0/10) |
 
 | Elemento | Valor |
 |---|---|
 | Carpeta del servidor | `%LOCALAPPDATA%\RaceBallServer\` (`app\`, `data\`, `cert\`, `server.log`, `backups\`) |
 | Lanzador | `%LOCALAPPDATA%\RaceBallServer\Start-RaceBall.ps1 -Storage remote` |
 | Huella SHA-256 | `FBD163551C603E89953C5AA86982623B100E7E849402E9ABBD0C57A57E199EFB` (`cert\certificate-sha256.txt`) |
-| Cliente para jugadores | `RaceBall-Entre-Redes.zip` (`Jugar.bat` + `RaceBallServer.json` + `LEEME.txt`) |
-| Revisión | rama `feature/database-integration` (sobre `main` `d6d3ab6`), protocolo 7 |
+| Cliente para jugadores | `RaceBall-Entre-Redes.zip` (`Jugar.bat` + `RaceBallServer.json` con endpoint, certificado público y huella + `LEEME.txt`) |
+| Revisión | rama `feature/netcode-gameobjects`, protocolo 8 (Netcode for GameObjects 2.14) |
 
 Secretos: la contraseña del PFX (`cert\pfx-password.dpapi`) y el token de autoridad de la API (`cert\api-token.dpapi`) están cifrados con DPAPI; solo esta cuenta de Windows en esta PC puede leerlos. Las contraseñas de PostgreSQL están en `race-ball-api\.local\dev-secrets.json` y `appsettings.Local.json`. Por decisión del propietario, estos archivos y una copia de `cert\` (en `server-host/secrets/cert/`) están versionados en el repositorio privado; nada de esto va al ZIP de jugadores.
 
@@ -39,12 +39,12 @@ Espera `Now listening on: http://127.0.0.1:5080` y `Hosting environment: Product
 **3. Servidor del juego**
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\RaceBallServer\Start-RaceBall.ps1" -Storage remote
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\RaceBallServer\Start-RaceBall.ps1" -Storage remote -Bind tailscale
 ```
 
-Debe decir `RACE BALL AUTHORITY LISTENING on 127.0.0.1:27777 (PID ..., storage remote)`.
+Debe decir `RACE BALL AUTHORITY LISTENING on 100.x.y.z:27777 (UDP + DTLS, Netcode for GameObjects, ...)`. Sin `-Bind tailscale` escucha en `127.0.0.1` y solo sirve para jugar en esta misma PC.
 
-**4. Tailscale**: arranca solo con Windows y los reenvíos `27778` y `8443` se conservan. Comprobación:
+**4. Tailscale**: arranca solo con Windows. El reenvío `8443` (API) se conserva. El juego ya no usa `tailscale serve` (que solo reenvía TCP): los jugadores llegan directo por UDP a la IP de Tailscale. Comprobación:
 
 ```powershell
 tailscale serve status
@@ -64,6 +64,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-ServerStatus.ps1
 2. API: `Ctrl+C` en su ventana.
 3. Base de datos: `& 'C:\Program Files\PostgreSQL\18\bin\pg_ctl.exe' -D .local\pgdata stop -m fast` (desde `race-ball-api`).
 
+## Primera vez con Netcode (una sola vez, como administrador)
+
+El juego usa UDP 27777. Windows bloquea por defecto las conexiones entrantes, así que hay que permitirlas solo desde Tailscale:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Enable-RaceBallFirewall.ps1
+```
+
+(desde una PowerShell **como administrador**, en la carpeta `server-host`). Crea la regla `Race Ball server (Tailscale UDP)`: UDP 27777, solo desde `100.64.0.0/10`, solo para `%LOCALAPPDATA%\RaceBallServer\app\RaceBall.exe`.
+
+El reenvío anterior del juego por TCP ya no se usa; si existe, quítalo con `tailscale serve --tcp=27778 off`.
+
 ## Jugadores
 
 1. Instalar Tailscale y entrar a la tailnet (invitación o equipo compartido `maseraid`).
@@ -75,10 +87,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Get-ServerStatus.ps1
 | Script | Uso |
 |---|---|
 | `Install-RaceBallServer.ps1` | Copia el Player, genera el certificado (si no existe), guarda el token de la API con DPAPI y copia el lanzador. No toca `data\` |
-| `Start-RaceBall.ps1` | Lanzador (`-Storage local` o `remote`); se copia a `%LOCALAPPDATA%\RaceBallServer\` |
-| `New-ClientZip.ps1` | Genera el ZIP de jugadores con `Jugar.bat`, endpoint y huella |
-| `Probe-RaceBall.ps1` | Sonda del protocolo: TLS con huella, `hello`, tabla o cola de Global Ranking |
-| `Test-Isolated.ps1` | Instancia temporal en el puerto 27787 con datos aislados y prueba de tres jugadores |
+| `Start-RaceBall.ps1` | Lanzador (`-Storage local` o `remote`, `-Bind tailscale`); se copia a `%LOCALAPPDATA%\RaceBallServer\` |
+| `New-ClientZip.ps1` | Genera el ZIP de jugadores con `Jugar.bat`, endpoint, certificado público PEM y huella |
+| `Enable-RaceBallFirewall.ps1` | (Administrador, una vez) permite UDP 27777 solo desde Tailscale |
+| `Test-Netcode.ps1` | Prueba completa sin tocar el servidor instalado: servidor temporal en UDP 27787 con datos aislados y tres jugadores automáticos que disputan un torneo (`-Storage remote` lo guarda también en la base de datos) |
 | `Get-ServerStatus.ps1` | Estado de puertos, procesos, datos, log y Tailscale |
 | `Inspect-Host.ps1` | Inspección previa de la PC |
 

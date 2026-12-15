@@ -127,7 +127,8 @@ namespace RaceBall.StageThree
                         || command.id != Room.RaceId || float.IsNaN(command.x) || float.IsInfinity(command.x)
                         || float.IsNaN(command.z) || float.IsInfinity(command.z)) return null;
                     DriverInput driver = input[id];
-                    if (command.sequence <= driver.sequence) return null;
+                    // Jumps travel on the reliable channel and may arrive after newer unreliable steering samples.
+                    if (command.sequence <= driver.sequence) { driver.jump |= command.jump; return null; }
                     driver.sequence = command.sequence;
                     driver.direction = Vector2.ClampMagnitude(new Vector2(command.x, command.z), 1);
                     driver.jump |= command.jump;

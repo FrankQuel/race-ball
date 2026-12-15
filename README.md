@@ -4,9 +4,9 @@ Repositorio con las tres partes del sistema, cada una en su carpeta:
 
 | Carpeta | Qué es | Cómo se usa |
 |---|---|---|
-| [`race-ball/`](race-ball/README.md) | Proyecto Unity del juego (desarrollo) | Se abre con Unity Hub (Unity 6000.6.8f1) y se compila a `race-ball/Build/Windows` |
+| [`race-ball/`](race-ball/README.md) | Proyecto Unity del juego (desarrollo). Multijugador con **Netcode for GameObjects** (UDP + DTLS) | Se abre con Unity Hub (Unity 6000.6.8f1) y se compila a `race-ball/Build/Windows` |
 | [`race-ball-api/`](race-ball-api/README.md) | API de datos: ASP.NET Core 10 + Npgsql + Dapper sobre PostgreSQL | `dotnet run --project src\RaceBall.Api --no-launch-profile --urls http://127.0.0.1:5080` |
-| [`server-host/`](server-host/README.md) | Scripts para alojar el servidor dedicado, publicarlo por Tailscale y generar el ZIP de jugadores | `Install-RaceBallServer.ps1`, `Start-RaceBall.ps1 -Storage remote`, `New-ClientZip.ps1` |
+| [`server-host/`](server-host/README.md) | Scripts para alojar el servidor dedicado, publicarlo por Tailscale y generar el ZIP de jugadores | `Install-RaceBallServer.ps1`, `Start-RaceBall.ps1 -Storage remote -Bind tailscale`, `New-ClientZip.ps1`, `Test-Netcode.ps1` |
 
 **Para descargar el repositorio y dejar todo funcionando en una PC nueva, sigue [`PUESTA_EN_MARCHA.md`](PUESTA_EN_MARCHA.md).**
 

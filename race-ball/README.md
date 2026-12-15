@@ -4,7 +4,7 @@ Juego de carreras de canicas con cuatro circuitos, contrarreloj individual, sala
 
 ## Instalación
 
-Usa **Unity 6000.6.8f1** con Windows Build Support y **Git LFS**. El proyecto usa URP, Cinemachine, Input System y TextMesh Pro. Unity restaura los paquetes desde `Packages/manifest.json` al abrirlo. El multijugador usa el servidor dedicado de RACE BALL con TCP/TLS y huella SHA-256.
+Usa **Unity 6000.6.8f1** con Windows Build Support y **Git LFS**. El proyecto usa URP, Cinemachine, Input System y TextMesh Pro. Unity restaura los paquetes desde `Packages/manifest.json` al abrirlo. El multijugador usa **Netcode for GameObjects 2.14** (paquete `com.unity.netcode.gameobjects`) con Unity Transport sobre UDP y cifrado DTLS, contra el servidor dedicado de RACE BALL. Ver [Multijugador con Netcode for GameObjects](#multijugador-con-netcode-for-gameobjects).
 
 ```powershell
 git lfs install
@@ -37,11 +37,27 @@ Selecciona **Race Ball → Environment → Development** antes de entrar en Play
 3. **Global Ranking** abre la cola. Pulsa **F8** y añade dos bots. La sesión inicia automáticamente al llegar a tres. Las cuatro rondas conservan la misma sala. La tabla registra esta práctica en los datos de DEVELOPMENT.
 4. El panel **F8** está en la sala de espera. Permite cambiar skins, retirar bots y aplicar 120 ms de retardo o esa misma latencia con pérdida del 8 % a la entrada local para la siguiente carrera. Para probar códigos incorrectos, usa **Join Room** desde el menú de Online Multiplayer.
 
+## Multijugador con Netcode for GameObjects
+
+| Pieza | Qué hace |
+|---|---|
+| `NetworkManager` + `UnityTransport` (`RaceNetwork.cs`) | Se crean en código. UDP con DTLS (certificado del servidor), aprobación de conexión, *tick* de 30 Hz. La gestión de escenas de Netcode está desactivada: el servidor atiende la carrera activa mientras otros jugadores siguen en menús o en la sala de espera, así que cada cliente carga sus escenas según el estado de la sala |
+| `RaceSessionChannel` (prefab en `Resources/`) | Único `NetworkObject`. El servidor lo genera al arrancar y los clientes lo reciben al conectarse. Lleva todos los RPC |
+| Aprobación de conexión (`OnlineGame.Approve`) | Versión de protocolo (8), nombre y token de identidad. Una conexión nueva con un token válido reemplaza a la anterior del mismo jugador (reconexión) |
+| RPC cliente → servidor | `RequestRpc` (fiable: crear, unirse, cola, listo, votar, salir, tabla), `DriveRpc` (no fiable, ~22/s), `JumpRpc` (fiable) |
+| RPC servidor → clientes | `GreetingRpc`, `RoomRpc` (fiable, a los miembros de la sala en cada cambio), `MotionRpc` (no fiable, 20/s: posiciones, progreso y plataformas móviles), `BoardRpc`, `ErrorRpc`, `CreditRpc` |
+| Serialización | `INetworkSerializable` binario (`SessionProtocol.cs`, `NetworkPayloads.cs`) |
+| Reloj | `NetworkManager.ServerTime` más la época que envía el servidor (cuenta atrás, límites y votaciones) |
+
+La autoridad sigue siendo el servidor dedicado: simula la física, valida llegadas y guarda los resultados (en JSON o en la API con PostgreSQL). `RaceAuthority`, la jugabilidad, los menús, Single Player y el simulador DEVELOPMENT no cambian. Si se pierde un paquete de movimiento, el siguiente lo reemplaza y la carrera no espera una retransmisión.
+
+Prueba automática con tres jugadores: `server-host/Test-Netcode.ps1` (servidor aislado y tres clientes con `RACE_BALL_AUTOPILOT=queue` que disputan un torneo completo). Comprobaciones sin Play Mode: `-executeMethod RaceBall.StageThree.Editor.NetcodeSetup.Verify`. Si cambias el prefab del canal: **Race Ball → Netcode → Rebuild session channel prefab**.
+
 ## Probar la compilación en LAN
 
-En **File → Build Profiles**, elige Windows x86-64 y ejecuta **Build** con las escenas habilitadas del proyecto. Conserva el ejecutable junto a su carpeta de datos. El mismo artefacto puede actuar como servidor dedicado o cliente. Usa la misma compilación en todos los dispositivos. Esta versión usa el protocolo de red 7. Usa esta revisión en el servidor y los clientes para que compartan la misma geometría y las plataformas móviles.
+En **File → Build Profiles**, elige Windows x86-64 y ejecuta **Build** con las escenas habilitadas del proyecto. Conserva el ejecutable junto a su carpeta de datos. El mismo artefacto puede actuar como servidor dedicado o cliente. Usa la misma compilación en todos los dispositivos. Esta versión usa el protocolo de red 8 (Netcode for GameObjects); no es compatible con compilaciones del protocolo 7. Usa esta revisión en el servidor y los clientes para que compartan la misma geometría y las plataformas móviles.
 
-En el equipo servidor, crea un certificado con clave privada en formato PFX. Guarda el PFX, su contraseña y la carpeta de datos fuera de Unity. Para una LAN de prueba con OpenSSL 3, estos comandos generan un certificado de corta duración y exportan el PFX en el formato que leyó el runtime Mono de la compilación. OpenSSL solicita una contraseña durante la exportación.
+En el equipo servidor, crea un certificado RSA con clave privada en formato PFX. El servidor lo lee al arrancar y entrega a Unity Transport el certificado y la clave en PEM, solo en memoria, para el cifrado DTLS. Guarda el PFX, su contraseña y la carpeta de datos fuera de Unity. Para una LAN de prueba con OpenSSL 3, estos comandos generan un certificado de corta duración y exportan el PFX en el formato que lee el runtime Mono de la compilación. OpenSSL solicita una contraseña durante la exportación.
 
 ```powershell
 openssl req -x509 -newkey rsa:2048 -sha256 -days 30 -noenc -subj "/CN=RaceBall-LAN" -keyout raceball-key.pem -out raceball-cert.pem
@@ -63,19 +79,19 @@ $env:RACE_BALL_SERVER_DATA = 'D:\RaceBallServer\data'
 .\RaceBall.exe -batchmode -nographics -logFile 'D:\RaceBallServer\server.log'
 ```
 
-Usa PowerShell 7 para el ejemplo de contraseña. Comprueba que aparezca 'RACE BALL AUTHORITY LISTENING' en el registro. Permite TCP en el puerto elegido para los equipos autorizados de la LAN.
+Usa PowerShell 7 para el ejemplo de contraseña. Comprueba que aparezca 'RACE BALL AUTHORITY LISTENING' en el registro. Permite **UDP** en el puerto elegido para los equipos autorizados de la LAN.
 
-El operador configura el servidor antes de distribuir el cliente. Crea `Assets/StreamingAssets/RaceBallServer.json` para incluir la configuración al compilar, o colócalo junto a la compilación en `RaceBall_Data/StreamingAssets/RaceBallServer.json`. Usa la dirección accesible desde los clientes y la huella SHA-256 de 64 caracteres hexadecimales del certificado público en DER.
+El operador configura el servidor antes de distribuir el cliente. Crea `Assets/StreamingAssets/RaceBallServer.json` para incluir la configuración al compilar, o colócalo junto a la compilación en `RaceBall_Data/StreamingAssets/RaceBallServer.json`. Usa la dirección accesible desde los clientes, el certificado público en PEM (sin clave privada) y, opcionalmente, su huella SHA-256 en DER, que se comprueba contra el PEM. El cliente valida el saludo DTLS con ese certificado y con su nombre común (CN).
 
 ```powershell
 $env:RACE_BALL_ENV = 'production'
 $env:RACE_BALL_SERVER = '0'
 $env:RACE_BALL_ENDPOINT = '192.168.1.12:27777'
-$env:RACE_BALL_SERVER_SHA256 = '<huella SHA-256>'
+$env:RACE_BALL_SERVER_CERTIFICATE = 'D:\RaceBallServer\raceball-cert.pem'
 .\RaceBall.exe
 ```
 
-El archivo contiene `{"endpoint":"servidor:27777","certificateSha256":"<huella SHA-256>"}`. Las variables de conexión se leen primero si están presentes y el operador puede usarlas para pruebas. Los jugadores abren **Global Ranking** y esperan en la sala hasta llegar a tres. El servidor mantiene salas de espera aunque esté ocupada su única pista simultánea.
+El archivo contiene `{"endpoint":"servidor:27777","certificateSha256":"<huella SHA-256>","certificate":"-----BEGIN CERTIFICATE-----\n..."}`; `server-host/New-ClientZip.ps1` lo genera. Las variables de conexión se leen primero si están presentes y el operador puede usarlas para pruebas. Los jugadores abren **Global Ranking** y esperan en la sala hasta llegar a tres. El servidor mantiene salas de espera aunque esté ocupada su única pista simultánea.
 
 El anfitrión crea la sala y comparte el código. El invitado entra en **Join Room**. En el lobby, el anfitrión elige la pista y cada jugador confirma **Ready**. En **Global Ranking**, tres jugadores disputan Neon Skyway, Cyber City, Volcanic Tech Arena y Cosmic Circuit en ese orden. Tras los resultados y, en el torneo, la premiación, todos deben votar **YES** para repetir. Un rechazo o el fin de la votación devuelve al lobby correspondiente.
 
@@ -85,7 +101,7 @@ Para probar un cliente desde el editor, arranca Unity desde una consola con las 
 
 ## Probar desde redes distintas
 
-Ejecuta la compilación dedicada en un equipo alcanzable desde Internet. Usa un TCP público encaminado al proceso o un túnel o VPN que permita a los jugadores alcanzar esa dirección. Si alojas en casa, la regla del router y el firewall deben permitir el puerto y el acceso depende del proveedor y del tipo de NAT. Distribuye el cliente con la dirección accesible y la huella del certificado público en su configuración. El código de sala identifica la sala dentro del servidor configurado.
+Ejecuta la compilación dedicada en un equipo alcanzable desde Internet. Usa un puerto UDP público encaminado al proceso o una VPN como Tailscale que permita a los jugadores alcanzar esa dirección (`tailscale serve` solo reenvía TCP, así que con Tailscale los jugadores se conectan directo a la IP de Tailscale del servidor). Si alojas en casa, la regla del router y el firewall deben permitir el puerto y el acceso depende del proveedor y del tipo de NAT. Distribuye el cliente con la dirección accesible y el certificado público en su configuración. El código de sala identifica la sala dentro del servidor configurado.
 
 ## Persistencia
 
@@ -107,7 +123,7 @@ El proceso atiende una sala o torneo simultáneo. Para una tabla común, todos l
 ## Solución de problemas
 
 - Si Unity no encuentra la música tras clonar, ejecuta `git lfs pull` y espera a que Unity importe los WAV.
-- Si Global Ranking indica que el servidor no está disponible, el operador debe comprobar `RaceBallServer.json` o las variables de entorno, el acceso TCP y la huella del certificado.
+- Si Global Ranking indica que el servidor no está disponible, el operador debe comprobar `RaceBallServer.json` o las variables de entorno, el acceso UDP (firewall) y que el certificado del cliente sea el del servidor.
 - Para una prueba local puedes usar DEVELOPMENT desde el editor o un servidor PRODUCTION escuchando en `127.0.0.1`.
 
 ## Créditos

@@ -17,14 +17,14 @@ Cada parte se puede usar por separado. Si solo quieres abrir el juego en Unity, 
 ```
 PC del jugador                 Tailscale (red privada)          ESTA PC (servidor)
 ──────────────                 ───────────────────────          ──────────────────
-RaceBall.exe / Jugar.bat ──►  <tu-pc>.ts.net:27778  ──────►  Servidor del juego   127.0.0.1:27777
-                         ──►  <tu-pc>.ts.net:8443   ──────►  API                  127.0.0.1:5080
+RaceBall.exe / Jugar.bat ──►  <tu-pc>.ts.net:27777 (UDP) ─►  Servidor del juego   IP Tailscale:27777 (Netcode, DTLS)
+                         ──►  <tu-pc>.ts.net:8443        ─►  API                  127.0.0.1:5080
                                                                     │
                                                                     ▼
                                                               PostgreSQL           127.0.0.1:55432
 ```
 
-- Todo escucha solo en `127.0.0.1`: nada queda expuesto a internet. Tailscale es la única puerta de entrada.
+- El multijugador usa **Netcode for GameObjects** (Unity Transport sobre UDP, cifrado DTLS). El servidor del juego escucha en la IP de Tailscale de esta PC y el firewall solo admite direcciones de Tailscale; la API y PostgreSQL escuchan en `127.0.0.1`. Nada queda expuesto a internet: Tailscale es la única puerta de entrada.
 - Orden de encendido: **PostgreSQL → API → servidor del juego**. Para apagar, al revés.
 
 ---
@@ -113,7 +113,7 @@ Modos del juego (menú **Race Ball → Environment**):
 | **Development** | Todo dentro de esta PC: salas simuladas con bots (tecla **F8**). No usa servidor, API ni base de datos. Ideal para probar jugabilidad |
 | **Production** | El juego real: se conecta al servidor dedicado. Necesita las secciones 4 a 7 |
 
-Para jugar **Global Ranking desde el Editor** en modo Production crea `race-ball\Assets\StreamingAssets\RaceBallServer.json` (lo ignora Git a propósito) con la dirección del servidor y la huella del certificado; ver la sección 7.
+Para jugar **Global Ranking desde el Editor** en modo Production crea `race-ball\Assets\StreamingAssets\RaceBallServer.json` (lo ignora Git a propósito) con la dirección del servidor y su certificado público; ver la sección 7.5.
 
 ### 3.1 Compilar el juego para Windows
 
@@ -235,7 +235,7 @@ Qué hace:
 
 - Copia el juego compilado a `%LOCALAPPDATA%\RaceBallServer\app`.
 - Crea `%LOCALAPPDATA%\RaceBallServer\data` (el registro local del servidor) si no existe; nunca lo borra.
-- **Genera un certificado nuevo** para esta PC en `%LOCALAPPDATA%\RaceBallServer\cert` y muestra su huella (`Certificate SHA-256: ...`). Anótala: la necesitan los jugadores.
+- **Genera un certificado nuevo** para esta PC en `%LOCALAPPDATA%\RaceBallServer\cert` y muestra su huella (`Certificate SHA-256: ...`). Con él se cifra (DTLS) la conexión de Netcode; el ZIP de jugadores lleva su parte pública.
 - Guarda cifrados con DPAPI la contraseña del certificado y el token de la API (tomado de `race-ball-api\.local\dev-secrets.json`).
 - Copia el lanzador `Start-RaceBall.ps1`.
 
@@ -246,10 +246,12 @@ Si el servidor ya estaba corriendo desde esa carpeta, deténlo antes de reinstal
 ### 6.2 Encender
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\RaceBallServer\Start-RaceBall.ps1" -Storage remote
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\RaceBallServer\Start-RaceBall.ps1" -Storage remote -Bind tailscale
 ```
 
-Debe responder `RACE BALL AUTHORITY LISTENING on 127.0.0.1:27777 (PID ..., storage remote)`. Corre en segundo plano, sin ventana; su registro está en `%LOCALAPPDATA%\RaceBallServer\server.log`.
+Debe responder `RACE BALL AUTHORITY LISTENING on 100.x.y.z:27777 (UDP + DTLS, Netcode for GameObjects, ...)`. Corre en segundo plano, sin ventana; su registro está en `%LOCALAPPDATA%\RaceBallServer\server.log`.
+
+- `-Bind tailscale`: escucha en la IP de Tailscale para que entren los jugadores de tu red Tailscale (necesita Tailscale conectado y la regla de firewall de la sección 7.1). Sin esta opción escucha en `127.0.0.1` y solo se puede jugar desde esta PC.
 
 - `-Storage remote`: guarda los resultados en la base de datos a través de la API (si la API está apagada, los guarda en cola y los envía cuando vuelve).
 - `-Storage local`: sin base de datos; solo el archivo `data\raceball-authority.json`.
@@ -272,18 +274,25 @@ El lanzador no duplica el servidor ni toca un puerto de otro programa.
 
 Será algo como `mi-pc.tail1234.ts.net`. En el resto de la guía lo llamamos `<TU-PC>`.
 
-4. Revisa que no haya reenvíos previos en esos puertos y crea los dos reenvíos (quedan guardados aunque reinicies):
+4. Publica la API dentro de tu red Tailscale (queda guardado aunque reinicies):
 
 ```powershell
 tailscale serve status
-tailscale serve --bg --tcp=27778 tcp://127.0.0.1:27777
 tailscale serve --bg --https=8443 http://127.0.0.1:5080
 tailscale serve status
 ```
 
-Deben aparecer `tcp://<TU-PC>:27778` y `https://<TU-PC>:8443`, ambos **(tailnet only)**. Para quitarlos: `tailscale serve --tcp=27778 off` y `tailscale serve --https=8443 off`.
+Debe aparecer `https://<TU-PC>:8443` **(tailnet only)**. Para quitarlo: `tailscale serve --https=8443 off`. El juego **no** usa `tailscale serve` (solo reenvía TCP y Netcode usa UDP): los jugadores se conectan directo a la IP de Tailscale de esta PC.
 
-5. Invita a los jugadores a tu red Tailscale (panel → **Users → Invite**) o comparte este equipo (**Machines → … → Share**).
+5. Permite el juego en el firewall de Windows, **una sola vez**, desde una PowerShell abierta **como administrador** en la carpeta `proyecto_U2`:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\server-host\Enable-RaceBallFirewall.ps1
+```
+
+Crea la regla `Race Ball server (Tailscale UDP)`: UDP 27777, solo desde direcciones de Tailscale (`100.64.0.0/10`) y solo para el servidor instalado.
+
+6. Invita a los jugadores a tu red Tailscale (panel → **Users → Invite**) o comparte este equipo (**Machines → … → Share**).
 
 ### 7.2 Comprobar la API por Tailscale
 
@@ -294,13 +303,13 @@ Con PostgreSQL y la API encendidos, abre `https://<TU-PC>:8443/health` en el nav
 El ZIP que viene en el repositorio apunta a la PC anterior y a su certificado. Genera uno nuevo para esta PC:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\server-host\New-ClientZip.ps1 -Endpoint "<TU-PC>:27778" -ApiUrl "https://<TU-PC>:8443/"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\server-host\New-ClientZip.ps1 -Endpoint "<TU-PC>:27777" -ApiUrl "https://<TU-PC>:8443/"
 ```
 
 Crea `server-host\RaceBall-Entre-Redes.zip` (unos 162 MB) con:
 
 - El juego compilado.
-- `RaceBall_Data\StreamingAssets\RaceBallServer.json`: dirección del servidor y huella del certificado de esta PC.
+- `RaceBall_Data\StreamingAssets\RaceBallServer.json`: dirección del servidor, certificado público (PEM, sin clave privada) y huella del certificado de esta PC.
 - `Jugar.bat`: abre el juego con el perfil sincronizado en la base de datos.
 - `LEEME.txt`: instrucciones para el jugador.
 
@@ -315,15 +324,11 @@ Este ZIP reemplaza al del repositorio. Si no quieres subirlo a GitHub, no hagas 
 
 ### 7.5 Jugar desde el Editor de Unity (opcional)
 
-Crea `race-ball\Assets\StreamingAssets\RaceBallServer.json`:
+Copia a `race-ball\Assets\StreamingAssets\` el `RaceBallServer.json` que está dentro del ZIP generado en 7.3 (`RaceBall\RaceBall_Data\StreamingAssets\RaceBallServer.json`). Ya trae la dirección y el certificado público. En la PC servidor, si lo iniciaste sin `-Bind tailscale`, cambia su `endpoint` por `"127.0.0.1:27777"`.
 
-```json
-{"endpoint":"<TU-PC>:27778","certificateSha256":"<huella de %LOCALAPPDATA%\\RaceBallServer\\cert\\certificate-sha256.txt>"}
-```
+Elige **Race Ball → Environment → Production** y pulsa Play.
 
-Elige **Race Ball → Environment → Production** y pulsa Play. En la PC servidor puedes usar `"endpoint":"127.0.0.1:27777"`.
-
-> En una misma PC, el Editor y el juego compilado comparten la identidad del jugador si apuntan a la misma dirección; el servidor rechaza al segundo. Usa direcciones distintas (una por Tailscale y otra por `127.0.0.1`) o PCs distintas.
+> En una misma PC, el Editor y el juego compilado comparten la identidad del jugador si apuntan a la misma dirección. Netcode acepta la conexión más reciente y desconecta la anterior ("This player connected again from another game"). Usa direcciones distintas (una por Tailscale y otra por `127.0.0.1`) o PCs distintas.
 
 ---
 
@@ -344,10 +349,10 @@ dotnet run --project src\RaceBall.Api --no-launch-profile --urls http://127.0.0.
 
 ```powershell
 # 3. Servidor del juego (en otra ventana)
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\RaceBallServer\Start-RaceBall.ps1" -Storage remote
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\RaceBallServer\Start-RaceBall.ps1" -Storage remote -Bind tailscale
 ```
 
-Tailscale arranca solo con Windows y conserva los reenvíos.
+Tailscale arranca solo con Windows y conserva el reenvío de la API.
 
 ### Ver el estado
 
@@ -355,7 +360,7 @@ Tailscale arranca solo con Windows y conserva los reenvíos.
 powershell -NoProfile -ExecutionPolicy Bypass -File .\server-host\Get-ServerStatus.ps1
 ```
 
-Debe mostrar `ON` en PostgreSQL, API y Game server, la API respondiendo `ok`, la cola hacia la API sin pendientes ni rechazados y los reenvíos 27778 y 8443.
+Debe mostrar `ON` en PostgreSQL, API y Game server, la API respondiendo `ok`, la cola hacia la API sin pendientes ni rechazados, el reenvío 8443, la IP de Tailscale y la regla de firewall.
 
 ### Apagar todo (orden inverso)
 
@@ -389,12 +394,14 @@ Antes de cerrar las ventanas de PowerShell, sal de la carpeta `race-ball-api` (`
 | La API muestra errores de conexión | PostgreSQL apagado | Enciéndelo primero (4.2) |
 | `Install-RaceBallServer.ps1` dice `RaceBall.exe not found` | No compilaste el juego o quedó con otro nombre | Sección 3.1 |
 | `Install-RaceBallServer.ps1` falla con `openssl` | Git no está en `C:\Program Files\Git` | Reinstala Git en la ruta por defecto |
-| El lanzador dice `Port 27777 is used by another program` | Otro programa usa ese puerto | Ciérralo o usa `-Port` con otro número (y ajusta el reenvío de Tailscale) |
+| El lanzador dice `UDP port 27777 is used by another program` | Otro programa usa ese puerto | Ciérralo o usa `-Port` con otro número (y genera el ZIP con ese puerto) |
+| El lanzador dice `Tailscale is not connected` | `-Bind tailscale` sin Tailscale conectado | Conecta Tailscale (`tailscale status`) |
 | En el juego: *Race server unavailable* | Falta `RaceBallServer.json` o el servidor está apagado | Revisa el ZIP o la sección 7.5, y `Get-ServerStatus.ps1` |
-| En el juego: *The server certificate could not be verified* | La huella del ZIP no es la de esta PC | Genera un ZIP nuevo (7.3) |
+| En el juego: *The race server could not be reached* | Servidor apagado, sin `-Bind tailscale`, falta la regla de firewall (7.1.5) o el ZIP trae el certificado de otra PC (el cifrado DTLS falla) | `Get-ServerStatus.ps1`; genera un ZIP nuevo (7.3) |
+| En el juego: *Incompatible game version* | El ZIP del jugador y el servidor son de compilaciones distintas | Reinstala el servidor y reparte un ZIP nuevo con la misma compilación |
 | `https://<TU-PC>:8443` no abre | HTTPS no activado en Tailscale o API apagada | Paso 7.1.2 y sección 5 |
 | Un jugador no conecta | No está en tu red Tailscale | Que aparezca `<TU-PC>` en su lista de equipos de Tailscale |
-| *The server identity is invalid or already connected* | Dos juegos en la misma PC con la misma identidad | Ver nota de la sección 7.5 |
+| *This player connected again from another game* | Dos juegos en la misma PC con la misma identidad | Ver nota de la sección 7.5 |
 | *This server already has an active room* | El servidor atiende una sola sala a la vez | Esperar a que termine la sala actual |
 
 ---

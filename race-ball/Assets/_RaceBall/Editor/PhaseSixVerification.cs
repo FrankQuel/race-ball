@@ -10,18 +10,68 @@ namespace RaceBall.StageThree.Editor
 {
     internal static class PhaseSixVerification
     {
+        // Public test certificate only (no private key): CN=RaceBall-Test.
+        private const string TestCertificate = "-----BEGIN CERTIFICATE-----\n" +
+            "MIICDjCCAXegAwIBAgIUDKaeyyEozEAt5KnpFby//XuWg/QwDQYJKoZIhvcNAQEL\n" +
+            "BQAwGDEWMBQGA1UEAwwNUmFjZUJhbGwtVGVzdDAgFw0yNjEyMTUyMDI2NTNaGA8y\n" +
+            "MTI2MTEyMTIwMjY1M1owGDEWMBQGA1UEAwwNUmFjZUJhbGwtVGVzdDCBnzANBgkq\n" +
+            "hkiG9w0BAQEFAAOBjQAwgYkCgYEAy6uyEJ1x0Ymab6kp32PA4eiJWpJQkhLndHux\n" +
+            "75hO/KsSwfI0CwWpFyN0gbymbhHZu6gDCtQ8AoPZ4MdpK/ObJ/rGZRXSvp5m2zZQ\n" +
+            "lGgj7IR9spKcYi5tzkCd/aLyeYtdDL0P1qsAcg7MbIKvKP3nVc9OXSlKD2KCge8P\n" +
+            "22XrSs8CAwEAAaNTMFEwHQYDVR0OBBYEFBGttsUvhMzQuCYo4/ihEww466HMMB8G\n" +
+            "A1UdIwQYMBaAFBGttsUvhMzQuCYo4/ihEww466HMMA8GA1UdEwEB/wQFMAMBAf8w\n" +
+            "DQYJKoZIhvcNAQELBQADgYEAjItUoLB1FMNcIWASkmnNzLE70FPlvZGwTzqGLyuO\n" +
+            "OWVSAgWDOwlaYPqWQimtWG7j4VaMyZOThAqMOc3pFVixcgVNdcHMLaPWnMUzPHrQ\n" +
+            "lbN/HY7/0gBjZ0bE0XofE+gD8w7acKL2tq7as9y0UXaNlmeUO+Z3jfLKxCzwsrjO\n" +
+            "5bo=\n-----END CERTIFICATE-----\n";
+        private const string TestPin = "AB193004FCA3836516F86CCACF751C983EC5C7AAD05B36CB8AEFF88A2D6CA870";
+
         internal static void CheckEntryAndServer()
         {
             string first = EditorBuildSettings.scenes.First(scene => scene.enabled).path;
             Require(first == "Assets/_RaceBall/Scenes/Menus/TitleScreen.unity", "Title Screen is first in the player build");
-            string pin = new('A', 64);
-            Require(RaceServerSettings.TryParse("race.example:27777", pin, out string host, out int port, out _)
-                && host == "race.example" && port == 27777, "server form accepts endpoint and certificate pin");
-            Require(RaceServerSettings.TryParse("[::1]:27777", pin, out host, out _, out _) && host == "::1",
-                "server form accepts bracketed IPv6");
-            Require(!RaceServerSettings.TryParse("https://race.example:27777", pin, out _, out _, out _)
-                && !RaceServerSettings.TryParse("race.example:27777", "wrong", out _, out _, out _)
-                && !RaceServerSettings.TryParse("race.example:65536", pin, out _, out _, out _), "server form rejects unsupported transport and invalid settings");
+            Require(RaceServerSettings.TryParse("race.example:27777", TestCertificate, "", out ServerTarget target)
+                && target.Host == "race.example" && target.Port == 27777 && target.ServerName == "RaceBall-Test"
+                && target.Fingerprint == TestPin, "server form accepts endpoint and DTLS certificate");
+            Require(RaceServerSettings.TryParse("[::1]:27777", TestCertificate, TestPin.ToLowerInvariant(), out target) && target.Host == "::1",
+                "server form accepts bracketed IPv6 and a matching certificate pin");
+            Require(!RaceServerSettings.TryParse("https://race.example:27777", TestCertificate, "", out _)
+                && !RaceServerSettings.TryParse("race.example:27777", "wrong", "", out _)
+                && !RaceServerSettings.TryParse("race.example:27777", TestCertificate, new string('A', 64), out _)
+                && !RaceServerSettings.TryParse("race.example:65536", TestCertificate, "", out _), "server form rejects unsupported transport and invalid settings");
+            CheckNetcodePayloads();
+        }
+
+        private static void CheckNetcodePayloads()
+        {
+            var channel = Resources.Load<GameObject>("RaceBallSessionChannel");
+            Require(channel != null && channel.GetComponent<Unity.Netcode.NetworkObject>()?.PrefabIdHash != 0
+                && channel.GetComponent<RaceSessionChannel>() != null, "Netcode session channel prefab is registered with a stable hash");
+
+            var room = new RaceRoom { code = "A1B2C3", id = "race", sessionId = "session", host = "a", ranked = true, track = 2, heat = 1,
+                phase = SessionPhase.Racing, startsAt = 12.5, closesAt = 300, revision = 9, ReturnToCompetitiveLobby = true,
+                players = new[]
+                {
+                    new RaceMember { id = "a", name = "Vega", skin = 3, slot = 0, ready = true, checkpoint = 4, vote = RematchVote.Accepted,
+                        times = new[] { 61000, -2, -1, -2 }, position = new Vector3(1, 2, 3), rotation = Quaternion.Euler(0, 90, 0), segment = .5f },
+                    new RaceMember { id = "b", name = "Apex", bot = true, connected = false, slot = 1 },
+                } };
+            using var writer = new Unity.Netcode.FastBufferWriter(1024, Unity.Collections.Allocator.Temp, 8192);
+            writer.WriteValueSafe(new RoomUpdate { room = room, epoch = 42.25 });
+            using var reader = new Unity.Netcode.FastBufferReader(writer, Unity.Collections.Allocator.Temp);
+            reader.ReadValueSafe(out RoomUpdate copy);
+            RaceRoom back = copy.room;
+            RaceMember first = back.players[0];
+            Require(copy.epoch == 42.25 && back.code == "A1B2C3" && back.RaceId == "race/1" && back.ranked && back.track == 2
+                && back.phase == SessionPhase.Racing && back.startsAt == 12.5 && back.revision == 9 && back.ReturnToCompetitiveLobby
+                && back.players.Length == 2 && first.name == "Vega" && first.times.SequenceEqual(new[] { 61000, -2, -1, -2 })
+                && first.vote == RematchVote.Accepted && first.position == new Vector3(1, 2, 3) && first.segment == .5f
+                && back.players[1].bot && !back.players[1].connected, "room state survives the Netcode binary serialization");
+
+            byte[] hello = Wire.Hello("Vega", "token");
+            Require(Wire.TryReadHello(hello, out ushort version, out string name, out string token) && version == SessionProtocol.Version
+                && name == "Vega" && token == "token" && !Wire.TryReadHello(new byte[] { 1 }, out _, out _, out _),
+                "connection approval payload carries version, name and identity token");
         }
 
         internal static void CheckRoad(TrackRoute route, int track)

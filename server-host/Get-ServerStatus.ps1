@@ -9,11 +9,14 @@ function Show-Port([int]$port, [string]$label) {
 }
 Show-Port 55432 'PostgreSQL'
 Show-Port 5080 'API'
-Show-Port 27777 'Game server'
+$game = Get-NetUDPEndpoint -LocalPort 27777 -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($game) {
+    $owner = Get-Process -Id $game.OwningProcess -ErrorAction SilentlyContinue
+    "{0,-22} ON  {1}:27777 UDP  PID {2} ({3})" -f 'Game server', $game.LocalAddress, $owner.Id, $owner.ProcessName
+    Write-Output "Game server is the installed instance: $($owner.Path -eq $exe)"
+} else { "{0,-22} OFF (UDP port 27777 not open)" -f 'Game server' }
 try { Write-Output ('API health            ' + (Invoke-WebRequest http://127.0.0.1:5080/health -UseBasicParsing -TimeoutSec 5).Content) }
 catch { Write-Output 'API health            unavailable' }
-$listener = Get-NetTCPConnection -State Listen -LocalPort 27777 -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($listener) { Write-Output "Game server is the installed instance: $((Get-Process -Id $listener.OwningProcess).Path -eq $exe)" }
 $outbox = Join-Path $root 'data\raceball-authority-outbox.json'
 if (Test-Path $outbox) {
     $o = Get-Content $outbox -Raw | ConvertFrom-Json
@@ -22,4 +25,7 @@ if (Test-Path $outbox) {
 Write-Output '--- server.log'
 Select-String -Path (Join-Path $root 'server.log') -Pattern 'RACE BALL|Exception|failed|rejected' -ErrorAction SilentlyContinue | Select-Object -Last 5 | ForEach-Object { '  ' + $_.Line }
 Write-Output '--- tailscale serve'
-& tailscale serve status 2>&1 | Select-String '27778|8443'
+& tailscale serve status 2>&1 | Select-String '8443'
+Write-Output "Tailscale IPv4 (players connect to this address, UDP 27777): $(& tailscale ip -4 2>$null | Select-Object -First 1)"
+Write-Output '--- firewall'
+Get-NetFirewallRule -DisplayName 'Race Ball server (Tailscale UDP)' -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { "  rule present, enabled: $($_.Enabled)" }

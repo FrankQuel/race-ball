@@ -3,7 +3,10 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\RaceBallServer\Start-RaceBall.ps1" -Storage remote
 # -Storage local  : ranking only in data\raceball-authority.json (default of the migration guide).
 # -Storage remote : the same local journal plus delivery to the Race Ball API (PostgreSQL); needs cert\api-token.dpapi.
+# -Bind tailscale : listen on this PC's Tailscale IPv4 so players of the tailnet can connect (UDP, DTLS).
+#                   The default 127.0.0.1 only accepts players on this same PC.
 # -DataPath / -Port / -LogFile allow an isolated test instance next to the real one.
+# Netcode for GameObjects (Unity Transport) uses UDP: the port is a UDP port.
 param(
     [string]$DataPath,
     [int]$Port = 27777,
@@ -24,12 +27,17 @@ $requiredFiles = @($exe, $pfx, $secretFile)
 if ($Storage -eq 'remote') { $requiredFiles += $tokenFile }
 foreach ($required in $requiredFiles) { if (-not (Test-Path $required)) { throw "Missing $required. Run Install-RaceBallServer.ps1 first." } }
 
-# Never duplicate the server or touch another program's port.
-$listener = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($Bind -eq 'tailscale') {
+    $Bind = (& tailscale ip -4 2>$null | Select-Object -First 1)
+    if (-not $Bind -or $Bind -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw 'Tailscale is not connected: no Tailscale IPv4 address for -Bind tailscale.' }
+}
+
+# Never duplicate the server or touch another program's port (UDP, the Netcode transport).
+$listener = Get-NetUDPEndpoint -LocalPort $Port -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($listener) {
     $owner = Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue
-    if ($owner -and $owner.Path -eq $exe) { Write-Output "Race Ball server already listening on $($listener.LocalAddress):$Port (PID $($owner.Id))."; exit 0 }
-    throw "Port $Port is used by another program ($($owner.ProcessName) PID $($listener.OwningProcess))."
+    if ($owner -and $owner.Path -eq $exe) { Write-Output "Race Ball server already listening on $($listener.LocalAddress):$Port UDP (PID $($owner.Id))."; exit 0 }
+    throw "UDP port $Port is used by another program ($($owner.ProcessName) PID $($listener.OwningProcess))."
 }
 
 New-Item -ItemType Directory -Force $DataPath | Out-Null

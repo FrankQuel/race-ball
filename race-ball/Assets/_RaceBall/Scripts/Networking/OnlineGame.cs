@@ -5,41 +5,49 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using System.Threading.Tasks;
 using RaceBall.Gameplay;
 using RaceBall.StageTwo;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace RaceBall.StageThree
 {
+    /// <summary>
+    /// Online session of Race Ball. In production the dedicated server runs the <see cref="RaceAuthority"/> and
+    /// players talk to it through Netcode for GameObjects (<see cref="RaceSessionChannel"/> RPCs over Unity Transport
+    /// with DTLS). In development everything runs locally with practice bots, without any network.
+    /// </summary>
     public sealed class OnlineGame : MonoBehaviour
     {
         private sealed class Peer
         {
-            public TlsSessionLink link;
-            public string id;
-            public RankingRow account;
-            public double joined, rateStart;
+            public ulong client;
+            public string id, issued;
+            public double rateStart;
             public int rate;
         }
 
+        private const double MotionInterval = .05;
+        private const int MaximumPeers = 24;
         private static OnlineGame instance;
-        private readonly List<Peer> peers = new();
+        private readonly Dictionary<ulong, Peer> peers = new();
+        private readonly List<ulong> evicted = new();
         private readonly List<RaceAuthority> rankedLobbies = new();
         private RaceAuthority authority;
         private ICompetitiveRepository store;
-        private TcpListener listener;
-        private X509Certificate2 certificate;
-        private ISessionLink link;
-        private string pendingCommand, pendingCode, tokenFile, localId, sessionTarget, requestedScene;
-        private string endpoint, fingerprint;
-        private int endpointPort, inputSequence;
-        private double lastPing, lastSend, simBroadcast, offset, bestPing = 10d, retryAt, retryUntil;
+        private NetworkManager network;
+        private ServerTarget target;
+        private Task<IPAddress[]> lookup;
+        private IPAddress pendingAddress;
+        private string pendingCommand, pendingCode, tokenFile, localId, sessionTarget, requestedScene, autopilotName;
+        private int inputSequence, motionSequence, lastMotion = -1;
+        private double lastSend, motionBroadcast, offset, epoch, retryAt, retryUntil, connectDeadline, autopilotIdle;
         private double simulatedLatency;
         private int simulatedLoss;
-        private bool localSession, waiting, leaving, reconnecting, authenticated, closing;
+        private bool localSession, waiting, leaving, reconnecting, authenticated, closing, linkOpen, server, autopilot, autopilotQueued;
         private NetworkTrack runtime;
         private RaceRoom room;
         private RankingRow[] board = Array.Empty<RankingRow>();
@@ -66,6 +74,10 @@ namespace RaceBall.StageThree
         public bool IsAuthority => localSession || RaceEnvironment.Dedicated;
         public bool CanPrepare => !RaceEnvironment.Dedicated && !leaving && room != null;
         public double ServerClock => Now + (localSession || RaceEnvironment.Dedicated ? 0 : offset);
+        /// <summary>Test driver (RACE_BALL_AUTOPILOT=queue): joins Global Ranking and steers along the route by itself.</summary>
+        public bool Autopilot => autopilot;
+        /// <summary>Unreliable motion frames applied by this client (diagnostics of the autopilot test).</summary>
+        internal int MotionFrames { get; private set; }
         public static double Now => Time.realtimeSinceStartupAsDouble;
         public RaceMember LocalPlayer
         {
@@ -78,10 +90,23 @@ namespace RaceBall.StageThree
             }
         }
 
+        private string DisplayName => autopilotName ?? RaceSave.DisplayName;
+        private bool ClientConnected => network != null && network.IsConnectedClient && !network.ShutdownInProgress;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void BootServer()
         {
             if (RaceEnvironment.Dedicated) Current.StartDedicated();
+            else if (RaceEnvironment.Production && !Application.isEditor && RaceEnvironment.Read("RACE_BALL_AUTOPILOT") == "queue")
+            {
+                OnlineGame game = Current;
+                game.autopilot = true;
+                string tag = RaceEnvironment.Read("RACE_BALL_IDENTITY");
+                game.autopilotName = "Probe " + (tag.Length > 0 ? tag : "1");
+                game.autopilotIdle = Now + 120;
+                Application.targetFrameRate = 60;
+                Debug.Log("RACE BALL AUTOPILOT READY as " + game.autopilotName);
+            }
         }
 
         public void Begin(string operation, string invitation = "")
@@ -112,7 +137,7 @@ namespace RaceBall.StageThree
             pendingCode = invitation;
             feedback = "Contacting race server...";
             waiting = true;
-            if (link == null) Connect();
+            if (!linkOpen) Connect();
             else if (authenticated) SendRequest();
         }
 
@@ -185,6 +210,10 @@ namespace RaceBall.StageThree
                 ? Math.Clamp(value, minimum, maximum) : fallback;
         }
 
+        // =========================================================================================================
+        // Dedicated server
+        // =========================================================================================================
+
         private void StartDedicated()
         {
             try
@@ -192,20 +221,31 @@ namespace RaceBall.StageThree
                 string path = RaceEnvironment.Read("RACE_BALL_CERTIFICATE");
                 string root = RaceEnvironment.Read("RACE_BALL_SERVER_DATA");
                 if (path.Length == 0 || root.Length == 0) throw new IOException("Set RACE_BALL_CERTIFICATE and RACE_BALL_SERVER_DATA.");
-                certificate = new X509Certificate2(path, RaceEnvironment.Read("RACE_BALL_CERTIFICATE_PASSWORD"));
-                if (!certificate.HasPrivateKey) throw new IOException("The server certificate needs a private key.");
+                ServerCertificate.Load(path, RaceEnvironment.Read("RACE_BALL_CERTIFICATE_PASSWORD"),
+                    out string certificatePem, out string privateKeyPem, out string fingerprint);
                 string bind = RaceEnvironment.Read("RACE_BALL_BIND");
                 if (!IPAddress.TryParse(bind.Length == 0 ? "127.0.0.1" : bind, out IPAddress address))
                     throw new IOException("RACE_BALL_BIND is not a valid IP.");
-                int port = int.TryParse(RaceEnvironment.Read("RACE_BALL_PORT"), out int parsed) ? parsed : 27777;
-                if (port is < 1 or > 65535) throw new IOException("Invalid port.");
+                if (!ushort.TryParse(RaceEnvironment.Read("RACE_BALL_PORT"), out ushort port)) port = 27777;
+                if (port == 0) throw new IOException("Invalid port.");
                 store = RaceRepositories.Competition(Path.Combine(Path.GetFullPath(root), "raceball-authority.json"), dedicated: true);
-                listener = new TcpListener(address, port);
-                listener.Start(24);
+
+                network = RaceNetwork.Create();
+                var transport = RaceNetwork.Transport(network);
+                transport.SetConnectionData(true, address.ToString(), port, address.ToString());
+                transport.SetServerSecrets(certificatePem, privateKeyPem);
+                network.ConnectionApprovalCallback = Approve;
+                network.OnClientConnectedCallback += ServerClientConnected;
+                network.OnClientDisconnectCallback += ServerClientDisconnected;
                 Application.runInBackground = true;
                 Application.targetFrameRate = 60;
+                if (!network.StartServer()) throw new IOException($"Unity Transport could not listen on {address}:{port} (UDP).");
+                GameObject channel = Instantiate(RaceNetwork.ChannelPrefab);
+                DontDestroyOnLoad(channel);
+                channel.GetComponent<NetworkObject>().Spawn();
+                server = true;
                 CreateAuthority();
-                Debug.Log("RACE BALL AUTHORITY LISTENING on " + address + ":" + port);
+                Debug.Log($"RACE BALL AUTHORITY LISTENING on {address}:{port} (UDP + DTLS, Netcode for GameObjects, certificate {fingerprint})");
             }
             catch (Exception error)
             {
@@ -221,9 +261,176 @@ namespace RaceBall.StageThree
             SceneManager.LoadSceneAsync(RaceCatalog.Current.tracks[track].scene, LoadSceneMode.Single);
         }
 
+        private double Epoch => Now - network.ServerTime.Time;
+        private static RaceSessionChannel Channel => RaceSessionChannel.Instance;
+
+        /// <summary>Netcode connection approval: protocol version, identity token and one connection per player.</summary>
+        private void Approve(NetworkManager.ConnectionApprovalRequest request, NetworkManager.ConnectionApprovalResponse response)
+        {
+            response.CreatePlayerObject = false;
+            response.Pending = false;
+            response.Approved = false;
+            if (!Wire.TryReadHello(request.Payload, out ushort version, out string name, out string token))
+            { response.Reason = "Invalid connection request."; return; }
+            if (version != SessionProtocol.Version) { response.Reason = "Incompatible game version."; return; }
+            if (peers.Count >= MaximumPeers) { response.Reason = "The race server is full. Try again later."; return; }
+
+            RankingRow account;
+            string issued;
+            try { account = store.Authenticate(token, SafeName(name), out issued); }
+            catch (IOException) { response.Reason = "Server identity service is unavailable."; return; }
+            if (account == null) { response.Reason = "The server identity is invalid."; return; }
+
+            // A valid token proves the identity, so a new connection replaces a stale one (for example after a network drop).
+            foreach (Peer previous in peers.Values.Where(peer => peer.id == account.id).ToArray())
+            {
+                peers.Remove(previous.client);
+                evicted.Add(previous.client);
+            }
+            peers[request.ClientNetworkId] = new Peer { client = request.ClientNetworkId, id = account.id, issued = issued };
+            response.Approved = true;
+        }
+
+        private void ServerClientConnected(ulong client)
+        {
+            if (!peers.TryGetValue(client, out Peer peer) || Channel == null) return;
+            Channel.GreetingRpc(new SessionGreeting { id = peer.id, token = peer.issued, epoch = Epoch }, To(client));
+            peer.issued = null;
+            SendCredits(peer);
+        }
+
+        private void ServerClientDisconnected(ulong client)
+        {
+            if (!peers.Remove(client, out Peer peer)) return;
+            if (!peers.Values.Any(other => other.id == peer.id)) FindSession(peer.id)?.Remove(peer.id, false);
+        }
+
+        private RpcParams To(ulong client) => Channel.RpcTarget.Single(client, RpcTargetUse.Temp);
+
+        private List<ulong> Members(RaceRoom snapshot) =>
+            peers.Values.Where(peer => snapshot.players.Any(player => player.id == peer.id)).Select(peer => peer.client).ToList();
+
+        private bool Allow(Peer peer)
+        {
+            if (Now - peer.rateStart > 1) { peer.rateStart = Now; peer.rate = 0; }
+            if (++peer.rate <= 100) return true;
+            if (!evicted.Contains(peer.client)) evicted.Add(peer.client);
+            return false;
+        }
+
+        internal void ServerRequest(ulong client, SessionMessage message)
+        {
+            if (!server || message == null || !peers.TryGetValue(client, out Peer peer) || !Allow(peer)) return;
+            if (message.type == "board") { Channel.BoardRpc(new RankingBoard { rows = store.Board() }, To(client)); return; }
+
+            RaceAuthority session = FindSession(peer.id);
+            string error;
+            if (message.type is "create" or "join" or "queue" or "reconnect")
+            {
+                int skin = Mathf.Clamp(message.value, 0, 8);
+                RankingRow record = store.Find(peer.id);
+                if (record == null || (skin == 5 && record.online == 0) || (skin == 6 && record.completed == 0)
+                    || (skin == 7 && record.wins == 0) || (skin == 8 && record.wins < 3)) skin = 0;
+                session ??= message.type == "queue" ? FindRankedLobby() : authority;
+                error = session.Join(peer.id, SafeName(message.name), skin, message.type, message.code ?? "");
+            }
+            else if (message.type == "drive") error = null;
+            else error = session != null ? session.Command(peer.id, message)
+                : message.type == "leave" ? null : "A room is required.";
+            if (error != null) SendError(client, error);
+        }
+
+        internal void ServerDrive(ulong client, SessionMessage message)
+        {
+            if (!server || message?.type != "drive" || !peers.TryGetValue(client, out Peer peer) || !Allow(peer)) return;
+            FindSession(peer.id)?.Command(peer.id, message);
+        }
+
+        private void SendError(ulong client, string error) => Channel?.ErrorRpc(new SessionText { text = error }, To(client));
+
+        private static string SafeName(string name)
+        {
+            var clean = new string((name ?? "").Where(c => char.IsLetterOrDigit(c) || c is ' ' or '_' or '-' or '.').Take(20).ToArray()).Trim();
+            return clean.Length == 0 ? "Driver" : clean;
+        }
+
+        private void Broadcast(RaceAuthority session)
+        {
+            RaceRoom snapshot = session.Room;
+            if (localSession)
+            {
+                if (!leaving) SetRoom(snapshot);
+                return;
+            }
+            if (snapshot == null || !server || Channel == null) return;
+            if (session == authority) room = snapshot;
+            List<ulong> members = Members(snapshot);
+            if (members.Count > 0) Channel.RoomRpc(new RoomUpdate { room = snapshot, epoch = Epoch }, Channel.RpcTarget.Group(members, RpcTargetUse.Temp));
+        }
+
+        private void BroadcastMotion()
+        {
+            RaceRoom snapshot = authority.Room;
+            List<ulong> members = Members(snapshot);
+            if (members.Count == 0 || Channel == null) return;
+            var frame = new MotionFrame
+            {
+                raceId = snapshot.RaceId,
+                sequence = ++motionSequence,
+                epoch = Epoch,
+                players = snapshot.players.Select((player, index) => new MotionSample
+                {
+                    index = index, checkpoint = player.checkpoint, respawnSequence = player.respawnSequence,
+                    segment = player.segment, position = player.position, rotation = player.rotation
+                }).ToArray(),
+                obstacles = runtime?.ObstacleSnapshot() ?? Array.Empty<TransformSample>(),
+            };
+            Channel.MotionRpc(frame, Channel.RpcTarget.Group(members, RpcTargetUse.Temp));
+        }
+
+        private void SaveResults(RaceRoom session)
+        {
+            try
+            {
+                var previousWins = session.ranked
+                    ? session.players.ToDictionary(player => player.id, player => store.Find(player.id)?.wins ?? 0)
+                    : null;
+                store.Commit(OfficialResult.Capture(session), localSession);
+                if (previousWins != null)
+                {
+                    foreach (var player in session.players)
+                    {
+                        int wins = store.Find(player.id)?.wins ?? 0;
+                        if (wins > previousWins[player.id] && wins is 1 or 3) player.unlockedReward = wins == 1 ? 7 : 8;
+                    }
+                }
+                if (localSession)
+                {
+                    var own = store.Find(localId);
+                    RaceSave.ApplyAuthorityProgress(own.online, own.completed, own.wins);
+                }
+                else foreach (Peer peer in peers.Values) SendCredits(peer);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                Debug.LogError("Race Ball could not commit the authoritative result.");
+                if (!localSession) foreach (Peer peer in peers.Values) SendError(peer.client, "The result could not be saved.");
+            }
+        }
+
+        private void SendCredits(Peer peer)
+        {
+            RankingRow row = peer.id != null ? store.Find(peer.id) : null;
+            if (row != null && Channel != null) Channel.CreditRpc(row.online, row.completed, row.wins, To(peer.client));
+        }
+
+        // =========================================================================================================
+        // Client
+        // =========================================================================================================
+
         private void Connect()
         {
-            if (!RaceServerSettings.TryLoad(out endpoint, out string host, out endpointPort, out fingerprint))
+            if (!RaceServerSettings.TryLoad(out target))
             {
                 waiting = reconnecting = false;
                 feedback = "Race server unavailable. Try again later.";
@@ -233,28 +440,74 @@ namespace RaceBall.StageThree
             try
             {
                 using var digest = SHA256.Create();
-                string suffix = BitConverter.ToString(digest.ComputeHash(Encoding.UTF8.GetBytes(endpoint + "/" + fingerprint))).Replace("-", "");
+                string identity = RaceEnvironment.Read("RACE_BALL_IDENTITY");
+                string suffix = BitConverter.ToString(digest.ComputeHash(Encoding.UTF8.GetBytes(target.Endpoint + "/" + target.Fingerprint
+                    + (identity.Length > 0 ? "/" + identity : "")))).Replace("-", "");
                 tokenFile = Path.Combine(Application.persistentDataPath, "raceball-" + suffix.Substring(0, 24) + ".key");
-                string token = File.Exists(tokenFile) ? File.ReadAllText(tokenFile).Trim() : "";
-                link = new TlsSessionLink(host, endpointPort, fingerprint);
-                link.Received += Receive;
-                link.Closed += ConnectionLost;
-                authenticated = false;
-                lastPing = Now;
-                link.Send(new SessionMessage { type = "hello", name = RaceSave.DisplayName, token = token, requestClock = Now });
             }
             catch (Exception)
             {
                 waiting = reconnecting = false;
                 feedback = "The race server could not be reached.";
+                return;
             }
+
+            linkOpen = true;
+            authenticated = false;
+            connectDeadline = Now + 15;
+            pendingAddress = null;
+            if (IPAddress.TryParse(target.Host, out IPAddress address)) pendingAddress = address;
+            else lookup = Dns.GetHostAddressesAsync(target.Host);
+        }
+
+        private void ResolveAndStart()
+        {
+            if (lookup != null && lookup.IsCompleted)
+            {
+                Task<IPAddress[]> finished = lookup;
+                lookup = null;
+                IPAddress[] found = finished.Status == TaskStatus.RanToCompletion ? finished.Result : Array.Empty<IPAddress>();
+                pendingAddress = found.FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork) ?? found.FirstOrDefault();
+                if (pendingAddress == null) { ConnectionLost("The race server could not be reached."); return; }
+            }
+            if (pendingAddress == null) return;
+            if (network == null)
+            {
+                network = RaceNetwork.Create();
+                network.OnClientDisconnectCallback += _ => { if (!server) ClientDisconnected(); };
+                network.OnTransportFailure += () => { if (!server) ClientDisconnected(); };
+            }
+            if (network.IsListening || network.ShutdownInProgress) return;
+
+            IPAddress address = pendingAddress;
+            pendingAddress = null;
+            string token = "";
+            try { if (File.Exists(tokenFile)) token = File.ReadAllText(tokenFile).Trim(); }
+            catch (IOException) { }
+            var transport = RaceNetwork.Transport(network);
+            transport.SetConnectionData(true, address.ToString(), target.Port);
+            transport.SetClientSecrets(target.ServerName, target.CertificatePem);
+            network.NetworkConfig.ConnectionData = Wire.Hello(DisplayName, token);
+            if (!network.StartClient()) ConnectionLost("The race server could not be reached.");
+        }
+
+        private void ClientDisconnected()
+        {
+            if (!linkOpen) return;
+            string reason = network?.DisconnectReason;
+            ConnectionLost(!string.IsNullOrEmpty(reason) ? reason
+                : authenticated ? "The server connection was closed or unavailable." : "The race server could not be reached.");
         }
 
         private void SendRequest()
         {
             if (pendingCommand == null) return;
-            link?.Send(new SessionMessage
-            { type = pendingCommand, code = pendingCode, name = RaceSave.DisplayName, value = RaceSave.Data.equipped });
+            Request(new SessionMessage { type = pendingCommand, code = pendingCode, name = DisplayName, value = RaceSave.Data.equipped });
+        }
+
+        private void Request(SessionMessage message)
+        {
+            if (authenticated && ClientConnected && Channel != null) Channel.RequestRpc(message);
         }
 
         public void Command(string type, int value = 0, bool ready = false)
@@ -262,7 +515,7 @@ namespace RaceBall.StageThree
             if (room == null || leaving) return;
             var message = new SessionMessage { type = type, value = value, ready = ready, id = type == "vote" ? room.id : room.RaceId };
             if (localSession) feedback = authority.Command(localId, message) ?? "";
-            else link?.Send(message);
+            else Request(message);
         }
 
         public void SendDrive(Vector2 direction, bool jump)
@@ -279,7 +532,11 @@ namespace RaceBall.StageThree
                 if (simulatedLatency > 0) StartCoroutine(Delayed(packet, simulatedLatency));
                 else authority.Command(localId, packet);
             }
-            else link?.Send(packet);
+            else if (authenticated && ClientConnected && Channel != null)
+            {
+                if (jump) Channel.JumpRpc(packet);
+                else Channel.DriveRpc(packet);
+            }
         }
 
         private System.Collections.IEnumerator Delayed(SessionMessage input, double delay)
@@ -317,15 +574,15 @@ namespace RaceBall.StageThree
                 try { UseSimulator(); board = store.Board(); }
                 catch (IOException) { feedback = "Local standings could not be opened."; }
             }
-            else if (link == null) Begin("board");
-            else if (authenticated) link.Send(new SessionMessage { type = "board" });
+            else if (!linkOpen) Begin("board");
+            else if (authenticated) Request(new SessionMessage { type = "board" });
         }
 
         public void Leave(bool goMenu = false)
         {
             bool resetPractice = localSession && room != null && !leaving;
             if (!localSession && !leaving && (room != null || (waiting && authenticated && pendingCommand != "board")))
-                link?.Send(new SessionMessage { type = "leave" });
+                Request(new SessionMessage { type = "leave" });
             pendingCommand = null;
             leaving = true;
             waiting = reconnecting = false;
@@ -338,69 +595,91 @@ namespace RaceBall.StageThree
                 SceneTransitionManager.Navigate("MainMenu");
         }
 
-        private void Receive(SessionMessage message)
+        internal void ClientGreeting(SessionGreeting greeting)
         {
-            if (message.version != SessionMessage.Current) { ConnectionLost("Incompatible game version."); return; }
-            switch (message.type)
+            if (server || !linkOpen) return;
+            try
             {
-                case "welcome":
-                    try
-                    {
-                        if (!string.IsNullOrEmpty(message.token)) File.WriteAllText(tokenFile, message.token);
-                    }
-                    catch (IOException) { ConnectionLost("Unable to store the server identity."); return; }
-                    localId = message.id;
-                    authenticated = true;
-                    bestPing = 10d;
-                    SampleClock(message);
-                    SendRequest();
-                    break;
-                case "pong": SampleClock(message); break;
-                case "reconnect":
-                    pendingCommand = "reconnect";
-                    SendRequest();
-                    break;
-                case "room":
-                {
-                    bool recovered = reconnecting;
-                    waiting = reconnecting = false;
-                    if (leaving) return;
-                    feedback = "";
-                    SetRoom(message.room, message.obstacles);
-                    if (recovered && room?.phase == SessionPhase.Loading && runtime != null)
-                        Command("loaded", room.heat);
-                    break;
-                }
-                case "error":
-                    if (reconnecting) Leave(true);
-                    waiting = reconnecting = false;
-                    feedback = message.error;
-                    break;
-                case "board":
-                    waiting = false;
-                    board = message.board ?? Array.Empty<RankingRow>();
-                    feedback = "";
-                    break;
-                case "credit":
-                    RaceSave.ApplyAuthorityProgress(message.online, message.ranked, message.wins);
-                    break;
+                if (!string.IsNullOrEmpty(greeting.token)) File.WriteAllText(tokenFile, greeting.token);
             }
+            catch (IOException) { ConnectionLost("Unable to store the server identity."); return; }
+            localId = greeting.id;
+            epoch = greeting.epoch;
+            lastMotion = -1;
+            authenticated = true;
+            SyncClock();
+            if (autopilot) Debug.Log("RACE BALL AUTOPILOT CONNECTED as " + DisplayName + " (" + localId + ")");
+            SendRequest();
         }
 
-        private void SampleClock(SessionMessage message)
+        internal void ClientRoom(RoomUpdate update)
         {
-            double transit = Now - message.requestClock;
-            if (transit < 0 || transit > bestPing + .08) return;
-            bestPing = Math.Min(bestPing, transit);
-            offset = message.clock + transit / 2 - Now;
+            if (server || !linkOpen) return;
+            epoch = update.epoch;
+            bool recovered = reconnecting;
+            waiting = reconnecting = false;
+            if (leaving) return;
+            feedback = "";
+            if (autopilot && (room == null || room.phase != update.room.phase || room.heat != update.room.heat))
+                Debug.Log($"RACE BALL AUTOPILOT ROOM {update.room.phase} heat {update.room.heat + 1} track {update.room.track + 1} players {update.room.players.Length}");
+            SetRoom(update.room);
+            if (recovered && room?.phase == SessionPhase.Loading && runtime != null)
+                Command("loaded", room.heat);
+        }
+
+        internal void ClientMotion(MotionFrame frame)
+        {
+            if (server || room == null || frame.raceId != room.RaceId || frame.sequence <= lastMotion) return;
+            lastMotion = frame.sequence;
+            MotionFrames++;
+            epoch = frame.epoch;
+            foreach (MotionSample sample in frame.players)
+            {
+                if (sample.index < 0 || sample.index >= room.players.Length) continue;
+                RaceMember player = room.players[sample.index];
+                player.position = sample.position;
+                player.rotation = sample.rotation;
+                player.segment = sample.segment;
+                player.checkpoint = sample.checkpoint;
+                player.respawnSequence = sample.respawnSequence;
+            }
+            runtime?.ApplySnapshot(frame.obstacles);
+        }
+
+        internal void ClientBoard(RankingBoard update)
+        {
+            if (server) return;
+            waiting = false;
+            board = update.rows ?? Array.Empty<RankingRow>();
+            feedback = "";
+        }
+
+        internal void ClientError(string message)
+        {
+            if (server) return;
+            if (reconnecting) Leave(true);
+            waiting = reconnecting = false;
+            feedback = message;
+            if (autopilot) Debug.Log("RACE BALL AUTOPILOT ERROR " + message);
+        }
+
+        internal void ClientCredit(int online, int ranked, int wins)
+        {
+            if (!server) RaceSave.ApplyAuthorityProgress(online, ranked, wins);
+        }
+
+        private void SyncClock()
+        {
+            if (ClientConnected && authenticated) offset = network.ServerTime.Time + epoch - Now;
         }
 
         private void ConnectionLost(string message)
         {
-            ISessionLink ended = link;
-            link = null;
+            linkOpen = false;
             authenticated = false;
-            ended?.Dispose();
+            lookup = null;
+            pendingAddress = null;
+            if (network != null && network.IsListening && !network.ShutdownInProgress) network.Shutdown();
             waiting = false;
             if (room != null && room.phase != SessionPhase.Closed && !leaving && !closing)
             {
@@ -412,14 +691,14 @@ namespace RaceBall.StageThree
             }
 
             feedback = message;
+            if (autopilot) Debug.Log("RACE BALL AUTOPILOT DISCONNECTED " + message);
         }
 
-        private void SetRoom(RaceRoom snapshot, TransformSample[] obstacles = null)
+        private void SetRoom(RaceRoom snapshot)
         {
             if (snapshot == null) return;
             room = snapshot;
             leaving = false;
-            if (runtime != null && obstacles != null) runtime.ApplySnapshot(obstacles);
             if (snapshot.phase == SessionPhase.Closed)
             {
                 bool competitive = snapshot.ReturnToCompetitiveLobby;
@@ -431,6 +710,7 @@ namespace RaceBall.StageThree
                 leaving = true;
                 requestedScene = SceneManager.GetActiveScene().name == "MainMenu" && !SceneTransitionManager.Busy
                     ? null : "MainMenu";
+                if (autopilot) FinishAutopilot(snapshot);
                 return;
             }
 
@@ -466,125 +746,11 @@ namespace RaceBall.StageThree
             }
         }
 
-        private void Broadcast(RaceAuthority session)
+        private void FinishAutopilot(RaceRoom closed)
         {
-            RaceRoom snapshot = session.Room;
-            if (localSession)
-            {
-                if (!leaving) SetRoom(snapshot);
-                return;
-            }
-            if (snapshot == null) return;
-            bool active = session == authority;
-            if (active) room = snapshot;
-            TransformSample[] movers = active && snapshot.phase == SessionPhase.Racing ? runtime?.ObstacleSnapshot() : null;
-            foreach (var peer in peers)
-                if (peer.id != null && snapshot.players.Any(p => p.id == peer.id))
-                    peer.link.Send(new SessionMessage { type = "room", room = snapshot, obstacles = movers });
-        }
-
-        private void SaveResults(RaceRoom session)
-        {
-            try
-            {
-                var previousWins = session.ranked
-                    ? session.players.ToDictionary(player => player.id, player => store.Find(player.id)?.wins ?? 0)
-                    : null;
-                store.Commit(OfficialResult.Capture(session), localSession);
-                if (previousWins != null)
-                {
-                    foreach (var player in session.players)
-                    {
-                        int wins = store.Find(player.id)?.wins ?? 0;
-                        if (wins > previousWins[player.id] && wins is 1 or 3) player.unlockedReward = wins == 1 ? 7 : 8;
-                    }
-                }
-                if (localSession)
-                {
-                    var own = store.Find(localId);
-                    RaceSave.ApplyAuthorityProgress(own.online, own.completed, own.wins);
-                }
-                else foreach (Peer peer in peers) SendCredits(peer);
-            }
-            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
-            {
-                Debug.LogError("Race Ball could not commit the authoritative result.");
-                foreach (Peer peer in peers) peer.link.Send(new SessionMessage { type = "error", error = "The result could not be saved." });
-            }
-        }
-
-        private void SendCredits(Peer peer)
-        {
-            RankingRow row = peer.id != null ? store.Find(peer.id) : null;
-            if (row != null)
-                peer.link.Send(new SessionMessage { type = "credit", online = row.online, ranked = row.completed, wins = row.wins });
-        }
-
-        private void Accept()
-        {
-            for (int i = 0; i < 4 && listener.Pending(); i++)
-            {
-                TcpClient socket = listener.AcceptTcpClient();
-                if (peers.Count >= 24) { socket.Dispose(); continue; }
-                var peer = new Peer { link = new TlsSessionLink(socket, certificate), joined = Now };
-                peers.Add(peer);
-                peer.link.Received += message => ServerReceive(peer, message);
-            }
-        }
-
-        private void ServerReceive(Peer peer, SessionMessage message)
-        {
-            if (message.version != SessionMessage.Current)
-            {
-                peer.link.Send(new SessionMessage { type = "error", error = "Incompatible game version." });
-                return;
-            }
-            if (Now - peer.rateStart > 1) { peer.rateStart = Now; peer.rate = 0; }
-            if (++peer.rate > 100) { peer.link.Dispose(); return; }
-
-            if (message.type == "hello" && peer.account == null)
-            {
-                try
-                {
-                    var account = store.Authenticate(message.token, SafeName(message.name), out string issued);
-                    if (account == null || peers.Any(x => x != peer && !x.link.Dead && x.id == account.id))
-                    { peer.link.Send(new SessionMessage { type = "error", error = "The server identity is invalid or already connected." }); return; }
-                    peer.account = account;
-                    peer.id = account.id;
-                    peer.link.Send(new SessionMessage { type = "welcome", id = peer.id, token = issued, clock = Now, requestClock = message.requestClock });
-                    SendCredits(peer);
-                }
-                catch (IOException) { peer.link.Send(new SessionMessage { type = "error", error = "Server identity service is unavailable." }); }
-                return;
-            }
-            if (peer.account == null) return;
-            if (message.type == "ping")
-            {
-                peer.link.Send(new SessionMessage { type = "pong", clock = Now, requestClock = message.requestClock });
-                return;
-            }
-            if (message.type == "board") { peer.link.Send(new SessionMessage { type = "board", board = store.Board() }); return; }
-
-            RaceAuthority session = FindSession(peer.id);
-            string error;
-            if (message.type is "create" or "join" or "queue" or "reconnect")
-            {
-                int skin = Mathf.Clamp(message.value, 0, 8);
-                RankingRow record = store.Find(peer.id);
-                if ((skin == 5 && record.online == 0) || (skin == 6 && record.completed == 0) || (skin == 7 && record.wins == 0)
-                    || (skin == 8 && record.wins < 3)) skin = 0;
-                session ??= message.type == "queue" ? FindRankedLobby() : authority;
-                error = session.Join(peer.id, SafeName(message.name), skin, message.type, message.code ?? "");
-            }
-            else error = session != null ? session.Command(peer.id, message)
-                : message.type == "leave" ? null : "A room is required.";
-            if (error != null) peer.link.Send(new SessionMessage { type = "error", error = error });
-        }
-
-        private static string SafeName(string name)
-        {
-            var clean = new string((name ?? "").Where(c => char.IsLetterOrDigit(c) || c is ' ' or '_' or '-' or '.').Take(20).ToArray()).Trim();
-            return clean.Length == 0 ? "Driver" : clean;
+            string summary = string.Join(", ", closed.players.Select(player => player.name + " " + string.Join("/", player.times)));
+            Debug.Log("RACE BALL AUTOPILOT DONE " + (closed.ReturnToCompetitiveLobby ? "tournament complete" : "room closed") + ": " + summary);
+            Application.Quit(closed.ReturnToCompetitiveLobby ? 0 : 3);
         }
 
         public void TrackReady(NetworkTrack active)
@@ -598,51 +764,58 @@ namespace RaceBall.StageThree
 
         private void Update()
         {
-            if (listener != null)
+            if (server)
             {
-                Accept();
-                for (int i = peers.Count - 1; i >= 0; i--)
-                {
-                    var peer = peers[i];
-                    peer.link.Pump();
-                    if (!peer.link.Dead && (peer.account != null || Now - peer.joined < 13d)) continue;
-                    peer.link.Dispose();
-                    peers.RemoveAt(i);
-                    if (peer.id != null && !peers.Any(x => x.id == peer.id)) FindSession(peer.id)?.Remove(peer.id, false);
-                }
+                foreach (ulong client in evicted)
+                    if (network.ConnectedClientsIds.Contains(client)) network.DisconnectClient(client, "This player connected again from another game.");
+                evicted.Clear();
             }
-            else link?.Pump();
+            else if (linkOpen)
+            {
+                ResolveAndStart();
+                if (linkOpen && !authenticated && Now > connectDeadline) ConnectionLost("The race server could not be reached.");
+                SyncClock();
+            }
 
-            if (link != null && Now - lastPing > 2)
-            {
-                lastPing = Now;
-                link.Send(new SessionMessage { type = "ping", requestClock = Now });
-            }
-            if (reconnecting && link == null && Now >= retryAt)
+            if (reconnecting && !linkOpen && Now >= retryAt)
             {
                 if (Now >= retryUntil) { feedback = "The reconnection window has expired."; Leave(true); }
                 else { pendingCommand = "reconnect"; Connect(); }
             }
 
+            if (autopilot) DriveAutopilot();
+
             authority?.Tick();
-            if (listener != null) StartWaitingLobby();
-            if (listener != null && room?.phase == SessionPhase.Racing && Now - simBroadcast > .066)
+            if (server) StartWaitingLobby();
+            if (server && room?.phase == SessionPhase.Racing && Now - motionBroadcast > MotionInterval)
             {
-                simBroadcast = Now;
-                Broadcast(authority);
+                motionBroadcast = Now;
+                BroadcastMotion();
             }
 
             if (requestedScene != null && !SceneTransitionManager.Busy && SceneTransitionManager.Navigate(requestedScene))
                 requestedScene = null;
         }
 
+        private void DriveAutopilot()
+        {
+            if (!autopilotQueued && !Pending && room == null && Time.realtimeSinceStartup > 4f)
+            {
+                autopilotQueued = true;
+                Begin("queue");
+            }
+            if (room != null) autopilotIdle = Now + 120;
+            else if (Now > autopilotIdle)
+            {
+                Debug.Log("RACE BALL AUTOPILOT GAVE UP: " + feedback);
+                Application.Quit(2);
+            }
+        }
+
         private void OnDestroy()
         {
             closing = true;
-            listener?.Stop();
-            foreach (Peer peer in peers) peer.link.Dispose();
-            link?.Dispose();
-            certificate?.Dispose();
+            if (network != null && network.IsListening) network.Shutdown();
         }
     }
 }

@@ -162,11 +162,25 @@ namespace RaceBall.StageThree
                 && driver != null && driver.times[heat] != -2) FollowActiveDriver(room);
             if (local != null && !RaceEnvironment.Dedicated && live && driver?.times[heat] == -2 && driver.connected)
             {
-                Vector2 control = MarbleController.ReadDrive();
-                Transform view = Camera.main?.transform;
-                var forward = Quaternion.Euler(0, view != null ? view.eulerAngles.y : 0, 0)
-                    * new Vector3(control.x, 0, control.y);
-                session.SendDrive(new Vector2(forward.x, forward.z), MarbleController.ReadJump());
+                if (session.Autopilot)
+                {
+                    SteerAutopilot(driver, out Vector2 steering, out bool hop);
+                    session.SendDrive(steering, hop);
+                    if (OnlineGame.Now >= autopilotReport)
+                    {
+                        autopilotReport = OnlineGame.Now + 10;
+                        Debug.Log($"RACE BALL AUTOPILOT POSE heat {heat + 1} checkpoint {driver.checkpoint}/{(route != null ? route.required : 0)} " +
+                            $"segment {driver.segment:F1} position {driver.position} motion frames {session.MotionFrames}");
+                    }
+                }
+                else
+                {
+                    Vector2 control = MarbleController.ReadDrive();
+                    Transform view = Camera.main?.transform;
+                    var forward = Quaternion.Euler(0, view != null ? view.eulerAngles.y : 0, 0)
+                        * new Vector3(control.x, 0, control.y);
+                    session.SendDrive(new Vector2(forward.x, forward.z), MarbleController.ReadJump());
+                }
             }
             hud?.Update(vehicles);
         }
@@ -331,6 +345,55 @@ namespace RaceBall.StageThree
             bool gap = !Physics.Raycast(position + heading * 4.1f + Vector3.up*.45f, Vector3.down, 2.1f, 1<<6, QueryTriggerInteraction.Ignore);
             jump = (gap || delta.y > 1.8f) && OnlineGame.Now - vehicle.botJump > 1.05;
             if (jump) vehicle.botJump = OnlineGame.Now;
+        }
+
+        // Test driver for RACE_BALL_AUTOPILOT: the same steering as the practice bots, computed from the replicated pose.
+        private Vector3 autopilotPrevious, autopilotVelocity;
+        private int autopilotWaypoint = 1;
+        private double autopilotJump, autopilotReport;
+        private bool autopilotSampled;
+
+        private void SteerAutopilot(RaceMember driver, out Vector2 direction, out bool jump)
+        {
+            direction = Vector2.zero;
+            jump = false;
+            if (route == null || route.waypoints.Length < 2 || driver.position == Vector3.zero) return;
+            Vector3 position = driver.position;
+            float delta = Mathf.Max(Time.unscaledDeltaTime, .001f);
+            if (autopilotSampled)
+                autopilotVelocity = Vector3.Lerp(autopilotVelocity, (position - autopilotPrevious) / delta, 1f - Mathf.Exp(-4f * delta));
+            autopilotPrevious = position;
+            autopilotSampled = true;
+
+            Vector3[] points = route.waypoints;
+            int best = -1;
+            float nearest = float.PositiveInfinity;
+            for (int i = Mathf.Max(0, autopilotWaypoint - 4); i < Mathf.Min(points.Length, autopilotWaypoint + 12); i++)
+            {
+                float distance = (points[i] - position).sqrMagnitude;
+                if (distance < nearest) { nearest = distance; best = i; }
+            }
+            if (best < 0 || nearest > 25f * 25f)
+                for (int i = 0; i < points.Length; i++)
+                {
+                    float distance = (points[i] - position).sqrMagnitude;
+                    if (distance < nearest) { nearest = distance; best = i; }
+                }
+            int next = Mathf.Min(best + 1, points.Length - 1);
+            while (next < points.Length - 1 && Vector3.Distance(position, points[next]) < 3.6f) next++;
+            autopilotWaypoint = next;
+
+            Vector3 offset = points[next] - position;
+            Vector3 horizontal = new(offset.x, 0, offset.z);
+            Vector3 steering = horizontal.normalized * 13f - new Vector3(autopilotVelocity.x, 0, autopilotVelocity.z);
+            if (horizontal.sqrMagnitude < 36f && next + 1 < points.Length) steering += (points[next + 1] - points[next]).normalized * 2f;
+            direction = new Vector2(steering.x, steering.z);
+            direction = direction.sqrMagnitude < 1f ? Vector2.zero : direction.normalized;
+
+            Vector3 heading = horizontal.normalized;
+            bool gap = !Physics.Raycast(position + heading * 4.1f + Vector3.up * .45f, Vector3.down, 2.1f, 1 << 6, QueryTriggerInteraction.Ignore);
+            jump = (gap || offset.y > 1.8f) && OnlineGame.Now - autopilotJump > 1.05;
+            if (jump) autopilotJump = OnlineGame.Now;
         }
 
         private void LateUpdate()
