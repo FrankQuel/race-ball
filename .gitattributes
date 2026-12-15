@@ -1,0 +1,4 @@
+server-host/*.zip filter=lfs diff=lfs merge=lfs -text
+# Stored byte for byte: PostgreSQL cluster, backups and certificates.
+race-ball-api/.local/** -text
+server-host/secrets/** -text

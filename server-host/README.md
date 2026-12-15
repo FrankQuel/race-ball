@@ -14,7 +14,7 @@
 | Cliente para jugadores | `RaceBall-Entre-Redes.zip` (`Jugar.bat` + `RaceBallServer.json` + `LEEME.txt`) |
 | Revisión | rama `feature/database-integration` (sobre `main` `d6d3ab6`), protocolo 7 |
 
-Secretos: la contraseña del PFX (`cert\pfx-password.dpapi`) y el token de autoridad de la API (`cert\api-token.dpapi`) están cifrados con DPAPI; solo esta cuenta de Windows en esta PC puede leerlos. Las contraseñas de PostgreSQL están en `race-ball-api\.local\dev-secrets.json` y `appsettings.Local.json` (ignorados por Git). Nada de esto va al ZIP.
+Secretos: la contraseña del PFX (`cert\pfx-password.dpapi`) y el token de autoridad de la API (`cert\api-token.dpapi`) están cifrados con DPAPI; solo esta cuenta de Windows en esta PC puede leerlos. Las contraseñas de PostgreSQL están en `race-ball-api\.local\dev-secrets.json` y `appsettings.Local.json`. Por decisión del propietario, estos archivos y una copia de `cert\` (en `server-host/secrets/cert/`) están versionados en el repositorio privado; nada de esto va al ZIP de jugadores.
 
 ## Encender todo (en este orden)
 

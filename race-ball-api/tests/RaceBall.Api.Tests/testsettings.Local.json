@@ -1,0 +1,16 @@
+﻿{
+    "ConnectionStrings":  {
+                              "RaceBall":  "Host=127.0.0.1;Port=55432;Database=raceball_test;Username=raceball_test;Password=ba53b46216663de1aaf6b099ba18f8510190"
+                          },
+    "RaceBall":  {
+                     "AnonymousRequestsPerMinute":  10000,
+                     "Authorities":  [
+                                         {
+                                             "Name":  "Test authority",
+                                             "Id":  "9a3658a0-121f-4b62-8614-ebce94c88f84",
+                                             "TokenSha256":  "9d0d456d9b72a012a633c6912dacfa34e97af250221b12dd7987a5c76e535e2d"
+                                         }
+                                     ]
+                 },
+    "TestAuthorityToken":  "e0ead0027524d986cb5ddd4563337c7bff0cc30d357386cd373b9973970d13d8"
+}

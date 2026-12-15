@@ -21,7 +21,17 @@ git lfs pull
 
 En Unity Hub agrega la subcarpeta `race-ball/` (la que contiene `Assets/`), no la raíz del repositorio.
 
+## Secretos versionados (repositorio privado)
+
+Por decisión del propietario, este repositorio incluye material sensible. No lo hagas público ni lo compartas fuera del equipo:
+
+- `race-ball-api/.local/`: clúster PostgreSQL 18 de desarrollo (`pgdata/`, puerto 55432), contraseñas y token de autoridad (`dev-secrets.json`), respaldos `pg_dump` (`backups/`) y su registro.
+- `race-ball-api/src/RaceBall.Api/appsettings.Local.json` y `race-ball-api/tests/RaceBall.Api.Tests/testsettings.Local.json`: cadenas de conexión con contraseña.
+- `server-host/secrets/cert/`: copia del certificado del servidor (`raceball.pfx` con clave privada, `.der`, `.pem`, huella). Los `.dpapi` solo los descifra la cuenta de Windows que los creó.
+- `server-host/RaceBall-Entre-Redes.zip`: el ZIP de jugadores, guardado con Git LFS.
+
+Si alguno se filtra, cámbialo: genera contraseñas y token nuevos, y un certificado nuevo con `Install-RaceBallServer.ps1` tras borrar `%LOCALAPPDATA%\RaceBallServer\cert` (luego reparte un ZIP con la nueva huella).
+
 ## Qué no se versiona
 
-- Secretos: `race-ball-api/.local/` (clúster PostgreSQL local y contraseñas), `appsettings.Local.json`, `testsettings.Local.json`, certificados y PFX.
-- Archivos generados: `race-ball/Library/`, `race-ball/Build/`, `bin/`, `obj/` y los ZIP o copias para jugadores (`RaceBall-Entre-Redes`).
+Archivos generados: `race-ball/Library/`, `race-ball/Build/`, `bin/`, `obj/` y la copia descomprimida para jugadores (`RaceBall-Entre-Redes/` y su ZIP duplicado en la raíz).

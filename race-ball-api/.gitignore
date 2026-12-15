@@ -1,8 +1,5 @@
-﻿bin/
+bin/
 obj/
 .vs/
 *.user
-# Local secrets and the development database cluster never go to Git.
-.local/
-appsettings.Local.json
-testsettings.Local.json
+# .local/ (PostgreSQL cluster, passwords, backups) and *.Local.json are versioned on purpose at the owner's request.

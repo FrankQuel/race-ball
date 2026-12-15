@@ -49,7 +49,7 @@ Los resultados oficiales se validan (3 pilotos y pista 3 en torneo, sin bots, ti
 Requisitos: .NET SDK 10 o superior y PostgreSQL 16+.
 
 1. Crea una base y un rol propios del entorno (no compartas la base entre DEVELOPMENT y PRODUCTION).
-2. Copia `src/RaceBall.Api/appsettings.Local.example.json` a `appsettings.Local.json` (ignorado por Git) y rellena la cadena de conexión, el `Id` de la autoridad y el SHA-256 en hexadecimal minúsculo del token del dedicado.
+2. Copia `src/RaceBall.Api/appsettings.Local.example.json` a `appsettings.Local.json` y rellena la cadena de conexión, el `Id` de la autoridad y el SHA-256 en hexadecimal minúsculo del token del dedicado.
 3. Ejecuta:
 
 ```powershell
@@ -57,13 +57,13 @@ dotnet run --project src/RaceBall.Api --urls http://127.0.0.1:5080
 Invoke-RestMethod http://127.0.0.1:5080/health
 ```
 
-La API aplica las migraciones al iniciar (`RaceBall:ApplyMigrations=false` lo desactiva). En este equipo se creó una instancia aislada en `.local/pgdata` (puerto `55432`, ignorada por Git) con las bases `raceball_dev` y `raceball_test`. Para arrancarla tras reiniciar Windows:
+La API aplica las migraciones al iniciar (`RaceBall:ApplyMigrations=false` lo desactiva). En este equipo se creó una instancia aislada en `.local/pgdata` (puerto `55432`, versionada en el repositorio privado por decisión del propietario) con las bases `raceball_dev` y `raceball_test`. Para arrancarla tras reiniciar Windows:
 
 ```powershell
 & 'C:\Program Files\PostgreSQL\18\bin\pg_ctl.exe' -D .local\pgdata -o "-p 55432 -c listen_addresses=127.0.0.1" -l .local\postgres.log start
 ```
 
-Pruebas (usan `tests/RaceBall.Api.Tests/testsettings.Local.json`, ignorado por Git, y vacían `raceball_test`):
+Pruebas (usan `tests/RaceBall.Api.Tests/testsettings.Local.json` y vacían `raceball_test`):
 
 ```powershell
 dotnet test

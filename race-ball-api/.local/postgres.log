@@ -1,0 +1,76 @@
+2026-12-14 14:28:44.224 GMT [29760] LOG:  starting PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35228, 64-bit
+2026-12-14 14:28:44.225 GMT [29760] LOG:  listening on IPv4 address "127.0.0.1", port 55432
+2026-12-14 14:28:44.298 GMT [9656] LOG:  database system was shut down at 2026-12-14 14:28:41 GMT
+2026-12-14 14:28:44.310 GMT [29760] LOG:  database system is ready to accept connections
+2026-12-14 14:33:44.304 GMT [53128] LOG:  checkpoint starting: time
+2026-12-14 14:37:28.481 GMT [53128] LOG:  checkpoint complete: wrote 2037 buffers (12.4%), wrote 3 SLRU buffers; 0 WAL file(s) added, 0 removed, 1 recycled; write=223.817 s, sync=0.344 s, total=224.177 s; sync files=617, longest=0.037 s, average=0.001 s; distance=9698 kB, estimate=9698 kB; lsn=0/216C090, redo lsn=0/216BFE8
+2026-12-14 14:58:44.775 GMT [53128] LOG:  checkpoint starting: time
+2026-12-14 14:59:21.837 GMT [53128] LOG:  checkpoint complete: wrote 334 buffers (2.0%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=36.886 s, sync=0.155 s, total=37.063 s; sync files=251, longest=0.038 s, average=0.001 s; distance=2608 kB, estimate=8989 kB; lsn=0/2434BC0, redo lsn=0/23F80D0
+2026-12-14 15:03:44.851 GMT [53128] LOG:  checkpoint starting: time
+2026-12-14 15:04:08.442 GMT [53128] LOG:  checkpoint complete: wrote 213 buffers (1.3%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=23.457 s, sync=0.127 s, total=23.592 s; sync files=157, longest=0.004 s, average=0.001 s; distance=1529 kB, estimate=8243 kB; lsn=0/257C658, redo lsn=0/2576580
+2026-12-14 15:08:44.458 GMT [53128] LOG:  checkpoint starting: time
+2026-12-14 15:08:54.747 GMT [53128] LOG:  checkpoint complete: wrote 93 buffers (0.6%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=10.202 s, sync=0.042 s, total=10.290 s; sync files=55, longest=0.005 s, average=0.001 s; distance=160 kB, estimate=7435 kB; lsn=0/259E638, redo lsn=0/259E5A8
+2026-12-14 15:28:40.185 GMT [29760] LOG:  autovacuum worker (PID 16136) was terminated by exception 0xC0000142
+2026-12-14 15:28:40.185 GMT [29760] HINT:  See C include file "ntstatus.h" for a description of the hexadecimal value.
+2026-12-14 15:28:40.186 GMT [29760] LOG:  terminating any other active server processes
+2026-12-14 15:28:40.217 GMT [29760] LOG:  all server processes terminated; reinitializing
+2026-12-14 15:28:45.011 GMT [29760] LOG:  could not reserve shared memory region (addr=0000028ABDAA0000) for child 00000000000013C4: error code 487
+2026-12-14 15:29:15.056 GMT [29760] LOG:  could not reserve shared memory region (addr=0000028ABDAA0000) for child 0000000000001370: error code 487
+2026-12-14 15:30:00.819 GMT [29760] LOG:  could not reserve shared memory region (addr=0000028ABB2A0000) for child 0000000000000DB0: error code 487
+2026-12-14 15:31:01.399 GMT [29760] LOG:  could not reserve shared memory region (addr=0000028ABDAA0000) for child 0000000000000D48: error code 487
+2026-12-14 15:31:37.995 GMT [29760] LOG:  could not reserve shared memory region (addr=0000028ABB2A0000) for child 0000000000000CAC: error code 487
+2026-12-14 15:31:51.494 GMT [29760] LOG:  could not reserve shared memory region (addr=0000028ABDAA0000) for child 0000000000000C98: error code 487
+2026-12-14 15:31:52.428 GMT [29760] LOG:  could not reserve shared memory region (addr=0000028ABDAA0000) for child 0000000000000C74: error code 487
+2026-12-14 15:32:30.980 GMT [29760] LOG:  could not reserve shared memory region (addr=0000028ABDAA0000) for child 0000000000000C94: error code 487
+2026-12-14 15:32:40.247 GMT [29760] LOG:  could not reserve shared memory region (addr=0000028ABDAA0000) for child 0000000000000C84: error code 487
+2026-12-14 15:34:37.958 GMT [29760] LOG:  received fast shutdown request
+2026-12-14 15:34:37.974 GMT [29760] LOG:  abnormal database system shutdown
+2026-12-14 15:34:37.977 GMT [29760] LOG:  database system is shut down
+2026-12-14 15:34:48.034 GMT [48196] LOG:  starting PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35228, 64-bit
+2026-12-14 15:34:48.035 GMT [48196] LOG:  listening on IPv4 address "127.0.0.1", port 55432
+2026-12-14 15:34:48.118 GMT [16744] LOG:  database system was interrupted; last known up at 2026-12-14 15:08:54 GMT
+2026-12-14 15:34:52.040 GMT [16744] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-12-14 15:34:52.052 GMT [16744] LOG:  redo starts at 0/259E5A8
+2026-12-14 15:34:52.053 GMT [16744] LOG:  invalid record length at 0/259E6E8: expected at least 24, got 0
+2026-12-14 15:34:52.053 GMT [16744] LOG:  redo done at 0/259E6B0 system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-12-14 15:34:52.062 GMT [29396] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-14 15:34:52.093 GMT [29396] LOG:  checkpoint complete: wrote 0 buffers (0.0%), wrote 3 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.007 s, sync=0.004 s, total=0.033 s; sync files=2, longest=0.002 s, average=0.002 s; distance=0 kB, estimate=0 kB; lsn=0/259E6E8, redo lsn=0/259E6E8
+2026-12-14 15:34:52.111 GMT [48196] LOG:  database system is ready to accept connections
+2026-12-14 15:39:52.103 GMT [29396] LOG:  checkpoint starting: time
+2026-12-14 15:40:15.325 GMT [29396] LOG:  checkpoint complete: wrote 211 buffers (1.3%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=23.109 s, sync=0.083 s, total=23.223 s; sync files=155, longest=0.005 s, average=0.001 s; distance=1878 kB, estimate=1878 kB; lsn=0/2774090, redo lsn=0/2773FE8
+2026-12-14 15:46:43.983 GMT [56044] ERROR:  column i.created_at does not exist at character 34
+2026-12-14 15:46:43.983 GMT [56044] STATEMENT:  select i.issuer, p.display_name, i.created_at from player_identities i join player_profiles p using (player_id) order by i.created_at;
+2026-12-14 15:47:57.676 GMT [53012] LOG:  could not receive data from client: An existing connection was forcibly closed by the remote host.
+	
+2026-12-14 15:47:57.960 GMT [48196] LOG:  received fast shutdown request
+2026-12-14 15:47:57.962 GMT [48196] LOG:  aborting any active transactions
+2026-12-14 15:47:57.966 GMT [48196] LOG:  background worker "logical replication launcher" (PID 54140) exited with exit code 1
+2026-12-14 15:47:57.967 GMT [29396] LOG:  shutting down
+2026-12-14 15:47:57.968 GMT [29396] LOG:  checkpoint starting: shutdown immediate
+2026-12-14 15:47:58.016 GMT [29396] LOG:  checkpoint complete: wrote 55 buffers (0.3%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.012 s, sync=0.025 s, total=0.050 s; sync files=57, longest=0.003 s, average=0.001 s; distance=468 kB, estimate=1737 kB; lsn=0/27E92A8, redo lsn=0/27E92A8
+2026-12-14 15:47:58.035 GMT [48196] LOG:  database system is shut down
+2026-12-14 15:54:01.760 GMT [36636] LOG:  starting PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35228, 64-bit
+2026-12-14 15:54:01.760 GMT [36636] LOG:  listening on IPv4 address "127.0.0.1", port 55432
+2026-12-14 15:54:01.798 GMT [53648] LOG:  database system was shut down at 2026-12-14 15:47:58 GMT
+2026-12-14 15:54:01.807 GMT [36636] LOG:  database system is ready to accept connections
+2026-12-14 15:59:01.909 GMT [11844] LOG:  checkpoint starting: time
+2026-12-14 15:59:16.982 GMT [11844] LOG:  checkpoint complete: wrote 137 buffers (0.8%), wrote 3 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=15.017 s, sync=0.042 s, total=15.074 s; sync files=56, longest=0.004 s, average=0.001 s; distance=1116 kB, estimate=1116 kB; lsn=0/2900470, redo lsn=0/29003E0
+2026-12-14 16:38:28.480 GMT [11844] LOG:  checkpoint starting: time
+2026-12-14 16:38:29.486 GMT [11844] LOG:  checkpoint complete: wrote 9 buffers (0.1%), wrote 0 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.987 s, sync=0.010 s, total=1.007 s; sync files=4, longest=0.005 s, average=0.003 s; distance=50 kB, estimate=1009 kB; lsn=0/290CCA0, redo lsn=0/290CC48
+2026-12-14 23:12:23.001 GMT [11844] LOG:  checkpoint starting: time
+2026-12-14 23:12:42.529 GMT [11844] LOG:  checkpoint complete: wrote 178 buffers (1.1%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=19.438 s, sync=0.073 s, total=19.529 s; sync files=150, longest=0.005 s, average=0.001 s; distance=1319 kB, estimate=1319 kB; lsn=0/2A847E0, redo lsn=0/2A56980
+2026-12-14 23:27:23.555 GMT [11844] LOG:  checkpoint starting: time
+2026-12-14 23:27:30.592 GMT [11844] LOG:  checkpoint complete: wrote 64 buffers (0.4%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=6.992 s, sync=0.031 s, total=7.038 s; sync files=40, longest=0.004 s, average=0.001 s; distance=227 kB, estimate=1210 kB; lsn=0/2A8F768, redo lsn=0/2A8F710
+2026-12-14 23:32:23.605 GMT [11844] LOG:  checkpoint starting: time
+2026-12-14 23:32:25.400 GMT [11844] LOG:  checkpoint complete: wrote 16 buffers (0.1%), wrote 1 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=1.744 s, sync=0.033 s, total=1.796 s; sync files=17, longest=0.012 s, average=0.002 s; distance=4 kB, estimate=1089 kB; lsn=0/2A90978, redo lsn=0/2A90920
+2026-12-15 00:07:23.451 GMT [11844] LOG:  checkpoint starting: time
+2026-12-15 00:07:23.593 GMT [11844] LOG:  checkpoint complete: wrote 1 buffers (0.0%), wrote 0 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.119 s, sync=0.004 s, total=0.145 s; sync files=1, longest=0.004 s, average=0.004 s; distance=8 kB, estimate=981 kB; lsn=0/2A92A70, redo lsn=0/2A92A18
+2026-12-15 00:35:06.791 GMT [36636] LOG:  received fast shutdown request
+2026-12-15 00:35:06.795 GMT [36636] LOG:  aborting any active transactions
+2026-12-15 00:35:06.795 GMT [53416] FATAL:  terminating connection due to administrator command
+2026-12-15 00:35:06.796 GMT [2532] FATAL:  terminating connection due to administrator command
+2026-12-15 00:35:06.804 GMT [36636] LOG:  background worker "logical replication launcher" (PID 36568) exited with exit code 1
+2026-12-15 00:35:06.808 GMT [11844] LOG:  shutting down
+2026-12-15 00:35:06.810 GMT [11844] LOG:  checkpoint starting: shutdown immediate
+2026-12-15 00:35:06.823 GMT [11844] LOG:  checkpoint complete: wrote 0 buffers (0.0%), wrote 0 SLRU buffers; 0 WAL file(s) added, 0 removed, 0 recycled; write=0.002 s, sync=0.001 s, total=0.015 s; sync files=0, longest=0.000 s, average=0.000 s; distance=0 kB, estimate=883 kB; lsn=0/2A92B20, redo lsn=0/2A92B20
+2026-12-15 00:35:06.842 GMT [36636] LOG:  database system is shut down
