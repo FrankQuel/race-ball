@@ -16,24 +16,24 @@ Las rutas siguientes parten de `Assets/_RaceBall/Scripts/`.
 | `Gameplay/TrackRace.cs` | `StartDriving` genera identificador individual. `Finish` llama `CompleteTrack` tras validar puertas. `OnDestroy` puede llamar `RecordAbandoned` para un intento iniciado y sin llegada. `IndividualRaceResult` registra piloto, intento, índice de pista, milisegundos, modo, fecha UTC y finalización |
 | `Persistence/RaceRepositories.cs` | `RaceRepositories.Profile` y `Competition` seleccionan proveedor. `ValidateProvider` admite vacío o `local`. `IPlayerProfileRepository` expone `Load(validate)`, `SaveAsync` y `Flush`. `LocalProfileRepository` encola escrituras, busca respaldo `.bak` y escribe por reemplazo mediante `AtomicJson` con `.tmp` |
 | `ICompetitiveRepository` y `Ranking/AuthorityStore.cs` | `Authenticate(token,name,out issued)`, `Find`, `Board` y `Commit(official,includeBots)`. Cuentas, claves de resultados y el historial se guardan juntos. La escritura competitiva actual es síncrona y restaura memoria si falla |
-| `Networking/OnlineGame.cs` | `StartDedicated` y `UseSimulator` crean su repositorio. `ServerReceive` autentica y valida el uso de skins 5–8 contra la autoridad. `SaveResults` registra la proyección oficial. `SendCredits` publica los contadores, y el cliente usa `RaceSave.ApplyAuthorityProgress` |
+| `Networking/OnlineGame.cs` | `StartDedicated` y `UseSimulator` crean su repositorio. `Approve` (aprobación de conexión de Netcode) autentica y `ServerRequest` valida el uso de skins 5–8 contra la autoridad. `SaveResults` registra la proyección oficial. `SendCredits` publica los contadores con `CreditRpc`, y el cliente usa `RaceSave.ApplyAuthorityProgress` |
 | `Networking/RaceAuthority.cs` y `Networking/NetworkTrack.cs` | `Finish`, `Complete` y `Gate` cierran resultados cuando la autoridad comprueba vueltas, tiempos, puertas y condición terminal. El torneo se persiste al cerrar su cuarta ronda |
 | `OfficialResult.Capture` en `Persistence/RaceRepositories.cs` | Proyecta identificador, modo, sesión, pista, fecha UTC, validación y pilotos con ID, skin, parciales, total, puesto, puntos y estado |
 | `Ranking/RaceStandings.cs` y `AuthorityStore.Board` | `Score` y `Points` determinan posiciones y premios. `Board` recupera hasta 30 entradas de la autoridad |
-| `Services/RaceEnvironment.cs` y `Services/SessionProtocol.cs` | Selección de entorno y protocolo 7. `RaceRoom` y `RaceMember` contienen estado temporal. `RankingRow` es la proyección histórica |
+| `Services/RaceEnvironment.cs` y `Services/SessionProtocol.cs` | Selección de entorno y protocolo 8 (Netcode for GameObjects). `RaceRoom` y `RaceMember` contienen estado temporal. `RankingRow` es la proyección histórica |
 
 | Proceso | Archivos actuales |
 |---|---|
 | Cliente PRODUCTION | `raceball-profile-v1.json` en `Application.persistentDataPath`. Ruta Windows actual `%USERPROFILE%\AppData\LocalLow\DefaultCompany\Race Ball\` |
 | DEVELOPMENT | `raceball-development-v1.json`, `ranking-development.json` y `session-development.key` en ese directorio |
 | Dedicado PRODUCTION | `RACE_BALL_SERVER_DATA/raceball-authority.json` con `.bak`. Contiene `accounts`, `results` e `history` |
-| Cliente TLS | `raceball-<sufijo>.key`, derivado del endpoint y del pin del servidor. El proceso de autoridad asigna GUID y un token aleatorio de 32 bytes, cuyo digest SHA-256 conserva en su archivo |
+| Cliente en línea | `raceball-<sufijo>.key`, derivado del endpoint y de la huella del certificado del servidor. Se envía en la carga de aprobación de conexión de Netcode. El proceso de autoridad asigna GUID y un token aleatorio de 32 bytes, cuyo digest SHA-256 conserva en su archivo |
 
-El GUID de perfil y el GUID de autoridad son independientes. Los nombres pueden repetirse y cambiar. La sesión actual usa una credencial de portador ligada a esa autoridad. La recuperación voluntaria y el acceso desde varios dispositivos son ampliaciones. Los perfiles actuales guardan con JSON. EditorPrefs solo interviene en la preferencia del entorno del Editor. Los métodos `RecordVerifiedOnlineParticipation` y `RecordVerifiedRankingResult` existen en `RaceSave`. La ruta de red vigente utiliza el mensaje `credit` y `ApplyAuthorityProgress`. La autoridad consulta sus propios registros, independientemente de los contadores de una copia local editable.
+El GUID de perfil y el GUID de autoridad son independientes. Los nombres pueden repetirse y cambiar. La sesión actual usa una credencial de portador ligada a esa autoridad. La recuperación voluntaria y el acceso desde varios dispositivos son ampliaciones. Los perfiles actuales guardan con JSON. EditorPrefs solo interviene en la preferencia del entorno del Editor. Los métodos `RecordVerifiedOnlineParticipation` y `RecordVerifiedRankingResult` existen en `RaceSave`. La ruta de red vigente utiliza el RPC `CreditRpc` y `ApplyAuthorityProgress`. La autoridad consulta sus propios registros, independientemente de los contadores de una copia local editable.
 
 ### Alojamiento actual y continuidad de datos
 
-La autoridad se ejecuta en la laptop y guarda sus cuentas, resultados y ranking bajo `%LOCALAPPDATA%/RaceBallServer/data/`. Los accesos LAN y Tailscale desembocan en ese mismo dedicado. Ambos consultan la misma clasificación. El servidor queda fuera de servicio cuando la laptop se apaga, entra en suspensión o pierde conexión. Después de reiniciar, el operador vuelve a iniciar el dedicado con el lanzador local. [Operar el servidor](README.md#operar-el-servidor)
+La autoridad se ejecuta en la laptop y guarda sus cuentas, resultados y ranking bajo `%LOCALAPPDATA%/RaceBallServer/data/`. Los accesos LAN y Tailscale (UDP directo a la IP de Tailscale del anfitrión) desembocan en ese mismo dedicado. Ambos consultan la misma clasificación. El servidor queda fuera de servicio cuando la laptop se apaga, entra en suspensión o pierde conexión. Después de reiniciar, el operador vuelve a iniciar el dedicado con el lanzador local. [Operar el servidor](server-host/README.md#encender-todo-en-este-orden)
 
 Para mantener el multijugador disponible con la laptop apagada, traslada el proceso dedicado y su almacenamiento a un anfitrión que siga en línea. Una futura base de datos remota puede centralizar perfiles y resultados. La simulación, las salas y la validación de resultados siguen requiriendo una autoridad ejecutándose. Al cambiar de dirección o huella, verifica la continuidad de identidad. La versión actual indexa la credencial del cliente por ambos valores y puede crear otra identidad si se usa una dirección nueva.
 
@@ -60,14 +60,14 @@ Referencias y ofertas consultadas el 6 de diciembre de 2026. Revisa región, ver
 | Firebase con Cloud Firestore | Documentos, transacciones, autenticación gestionada y SDK Unity. Requiere diseñar índices y agregados con duplicación controlada. Cuota gratuita consultada de 1 GiB, 50 000 lecturas y 20 000 escrituras diarias. El costo depende de operaciones, tráfico y copias | [SDK Unity](https://firebase.google.com/docs/unity/setup) · [Cuotas](https://firebase.google.com/docs/firestore/quotas) · [Transacciones](https://firebase.google.com/docs/firestore/manage-data/transactions) |
 | Neon | PostgreSQL gestionado. Free anuncia 1 GB por proyecto y 100 CU-h mensuales por proyecto, con escala a cero e interrupción si se supera la cuota aplicable. Evalúa latencia al reactivar y uso conjunto con la API | [Precios](https://neon.com/pricing) |
 
-**Propuesta:** PostgreSQL detrás de una API C# con Npgsql. El resultado, los puntos y la recompensa requieren una confirmación transaccional. Las relaciones entre jugador, pistas, carreras y torneos se benefician de FK e índices. Las consultas históricas requieren orden y paginación reproducibles. Supabase es una opción de piloto si el operador quiere Auth gestionado. Neon o PostgreSQL autogestionado también permiten mantener la API propia. Valida latencia, recuperación y precio con carga representativa antes de seleccionar alojamiento. Mantén TCP/TLS para la simulación y HTTPS para datos.
+**Propuesta:** PostgreSQL detrás de una API C# con Npgsql. El resultado, los puntos y la recompensa requieren una confirmación transaccional. Las relaciones entre jugador, pistas, carreras y torneos se benefician de FK e índices. Las consultas históricas requieren orden y paginación reproducibles. Supabase es una opción de piloto si el operador quiere Auth gestionado. Neon o PostgreSQL autogestionado también permiten mantener la API propia. Valida latencia, recuperación y precio con carga representativa antes de seleccionar alojamiento. Mantén la red del juego para la simulación (hoy Netcode for GameObjects sobre UDP con DTLS; antes TCP/TLS propio) y HTTPS para datos.
 
 ## 3. Arquitectura y entornos propuestos
 
 ```mermaid
 flowchart LR
   C["Cliente Unity"] --> L["Perfil y Single Player JSON"]
-  C -->|TCP TLS| A["Autoridad Unity dedicada"]
+  C -->|Netcode UDP DTLS| A["Autoridad Unity dedicada"]
   A --> J["Repositorio actual de autoridad JSON"]
   C -.->|HTTPS, perfil y lecturas| B["API autorizada propuesta"]
   A -.->|Resultados oficiales autenticados| B
@@ -79,7 +79,7 @@ Conserva `IPlayerProfileRepository` e `ICompetitiveRepository` como puntos de pa
 | Entorno | Proveedor | Estado y política |
 |---|---|---|
 | DEVELOPMENT | `local` | Vigente. Simulación y JSON separados |
-| PRODUCTION | `local` | Vigente. TCP/TLS real, persistencia de la autoridad en JSON y Single Player local |
+| PRODUCTION | `local` | Vigente. Netcode for GameObjects (UDP + DTLS) real, persistencia de la autoridad en JSON y Single Player local |
 | DEVELOPMENT | `remote` | Futuro. Credenciales, cuentas y esquema de pruebas aislados. Solo datos de prueba |
 | PRODUCTION | `remote` | Futuro. Autoridad real y resultados centralizados, con Single Player disponible localmente |
 

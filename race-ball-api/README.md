@@ -3,8 +3,8 @@
 API HTTPS en C# (ASP.NET Core 10 + Npgsql + Dapper) sobre PostgreSQL para la persistencia remota de RACE BALL, según `DATABASE_INTEGRATION_GUIDE.md`. El juego Unity vive en `../race-ball` y nunca recibe la cadena de conexión: habla con esta API.
 
 ```
-Cliente Unity ──TCP/TLS──► Autoridad dedicada ──HTTPS (token de servicio)──► API ──► PostgreSQL
-      └──────────────HTTPS (token de dispositivo)─────────────────────────────┘
+Cliente Unity ──Netcode (UDP + DTLS)──► Autoridad dedicada ──HTTPS (token de servicio)──► API ──► PostgreSQL
+      └──────────────────HTTPS (token de dispositivo)─────────────────────────────────┘
 ```
 
 ## Estructura
