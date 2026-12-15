@@ -1,0 +1,8 @@
+﻿bin/
+obj/
+.vs/
+*.user
+# Local secrets and the development database cluster never go to Git.
+.local/
+appsettings.Local.json
+testsettings.Local.json
