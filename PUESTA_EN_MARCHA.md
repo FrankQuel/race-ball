@@ -68,12 +68,12 @@ Elige una carpeta **fuera de OneDrive** (la base de datos cambia muchos archivos
 ```powershell
 cd "$env:USERPROFILE\Documents"
 git lfs install
-git clone --branch feature/database-integration https://github.com/FrankQuel/race-ball.git proyecto_U2
+git clone --branch feature/netcode-gameobjects https://github.com/FrankQuel/race-ball.git proyecto_U2
 cd proyecto_U2
 git lfs pull
 ```
 
-> Mientras la integración no esté unida a `main`, todo vive en la rama `feature/database-integration`. Cuando se una, basta con `git clone https://github.com/FrankQuel/race-ball.git proyecto_U2`.
+> Mientras estos cambios no estén unidos a `main`, todo vive en la rama `feature/netcode-gameobjects` (base de datos + multijugador con Netcode for GameObjects). `feature/database-integration` y `main` tienen el multijugador anterior por TCP/TLS, que no es compatible con esta guía ni con el ZIP nuevo. Cuando se una, basta con `git clone https://github.com/FrankQuel/race-ball.git proyecto_U2`.
 
 Comprueba que la música y el ZIP se descargaron de verdad (y no como "punteros" de pocos bytes):
 
