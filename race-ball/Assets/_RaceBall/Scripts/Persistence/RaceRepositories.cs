@@ -61,23 +61,36 @@ namespace RaceBall.StageThree
 
     internal static class RaceRepositories
     {
-        internal static void ValidateProvider()
+        /// <summary>RACE_BALL_STORAGE: empty or "local" (JSON files) or "remote" (JSON plus the Race Ball data API).
+        /// It stays independent from RACE_BALL_ENV; use a separate API and database for each environment.</summary>
+        internal static bool Remote
         {
-            string provider = RaceEnvironment.Read("RACE_BALL_STORAGE");
-            if (provider.Length != 0 && !string.Equals(provider, "local", StringComparison.OrdinalIgnoreCase))
-                throw new IOException("RACE_BALL_STORAGE accepts local. The configured provider is unavailable.");
+            get
+            {
+                string provider = RaceEnvironment.Read("RACE_BALL_STORAGE");
+                if (provider.Length == 0 || string.Equals(provider, "local", StringComparison.OrdinalIgnoreCase)) return false;
+                if (string.Equals(provider, "remote", StringComparison.OrdinalIgnoreCase)) return true;
+                throw new IOException("RACE_BALL_STORAGE accepts local or remote. The configured provider is unavailable.");
+            }
         }
 
         internal static IPlayerProfileRepository Profile(string path)
         {
-            ValidateProvider();
-            return new LocalProfileRepository(path);
+            var local = new LocalProfileRepository(path);
+            return Remote ? new RemoteProfileRepository(local, RemoteApi.FromEnvironment(), path) : local;
         }
 
-        internal static ICompetitiveRepository Competition(string path)
+        /// <summary>The dedicated authority mirrors official results to the API. The DEVELOPMENT simulator keeps its
+        /// bot practice local, because bot and simulator results never enter the central ranking.</summary>
+        internal static ICompetitiveRepository Competition(string path, bool dedicated = false)
         {
-            ValidateProvider();
-            return new AuthorityStore(path);
+            var local = new AuthorityStore(path);
+            if (!Remote || !dedicated) return local;
+            string token = RaceEnvironment.Read("RACE_BALL_API_TOKEN");
+            if (!RemoteApi.ValidToken(token))
+                throw new IOException("RACE_BALL_STORAGE=remote on the server needs RACE_BALL_API_TOKEN (64 hexadecimal characters).");
+            return new RemoteCompetitiveRepository(local, RemoteApi.FromEnvironment(), token,
+                Path.Combine(Path.GetDirectoryName(path) ?? "", "raceball-authority-outbox.json"));
         }
     }
 

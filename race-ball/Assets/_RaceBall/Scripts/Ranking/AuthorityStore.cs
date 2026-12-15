@@ -69,6 +69,11 @@ namespace RaceBall.StageThree
 
         public RankingRow Find(string id) => data.accounts.Find(account => account.info.id == id)?.info;
 
+        // Read-only views used once to migrate an existing authority file to the remote database.
+        internal IEnumerable<RankingRow> Accounts() => data.accounts.Where(account => !account.credential.StartsWith("offline/"))
+            .Select(account => account.info).ToArray();
+        internal IEnumerable<OfficialResult> History() => data.history.ToArray();
+
         public void Commit(OfficialResult official, bool includeBots)
         {
             if (data.results.Contains(official.id)) return;

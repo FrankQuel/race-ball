@@ -199,7 +199,7 @@ namespace RaceBall.StageThree
                     throw new IOException("RACE_BALL_BIND is not a valid IP.");
                 int port = int.TryParse(RaceEnvironment.Read("RACE_BALL_PORT"), out int parsed) ? parsed : 27777;
                 if (port is < 1 or > 65535) throw new IOException("Invalid port.");
-                store = RaceRepositories.Competition(Path.Combine(Path.GetFullPath(root), "raceball-authority.json"));
+                store = RaceRepositories.Competition(Path.Combine(Path.GetFullPath(root), "raceball-authority.json"), dedicated: true);
                 listener = new TcpListener(address, port);
                 listener.Start(24);
                 Application.runInBackground = true;
