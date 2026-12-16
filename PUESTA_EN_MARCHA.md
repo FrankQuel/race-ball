@@ -8,7 +8,36 @@ Esta guía explica, paso a paso, cómo descargar el repositorio y dejar funciona
 4. El **servidor dedicado** del juego.
 5. El acceso de **otros jugadores** por Tailscale y el ZIP que se les entrega.
 
-Cada parte se puede usar por separado. Si solo quieres abrir el juego en Unity, basta con las secciones 1, 2 y 3.
+Cada parte se puede usar por separado:
+
+- **Solo quieres jugar:** sigue [Solo quiero jugar](#solo-quiero-jugar). No necesitas nada más de esta guía.
+- **Solo quieres abrir el juego en Unity:** basta con las secciones 1, 2 y 3.
+
+---
+
+## Solo quiero jugar
+
+No hace falta instalar Unity, PostgreSQL, la API ni el servidor, ni clonar el repositorio. Solo necesitas Windows de 64 bits y el archivo **`RaceBall-Entre-Redes.zip`** (unos 162 MB). Pídeselo a quien administra el servidor o, si tienes acceso al repositorio, descárgalo de `server-host/RaceBall-Entre-Redes.zip` con el botón **Download raw file** de GitHub.
+
+Descomprime el ZIP **completo** antes de abrir el juego; no lo ejecutes desde dentro del ZIP. Si aparece "Windows protegió su PC", pulsa **Más información → Ejecutar de todas formas**.
+
+### Un solo jugador (sin servidor ni Tailscale)
+
+1. Abre **`RaceBall.exe`**.
+2. Escribe tu nombre y elige **Single Player**.
+3. Elige una pista.
+
+El perfil, los récords y las bolas desbloqueadas se guardan solo en tu PC.
+
+### Multijugador
+
+1. Instala [Tailscale](https://tailscale.com/download) y entra a la red del servidor con la invitación que te envíen. Debe aparecer conectado.
+2. Abre **`Jugar.bat`**. Así tu perfil y tus tiempos se guardan en la base de datos del servidor.
+3. Elige el modo:
+   - **Online Multiplayer:** un jugador crea la sala y comparte el código de 6 caracteres. Juegan 2 o 3.
+   - **Global Ranking:** el torneo de cuatro pistas empieza solo al reunirse 3 jugadores.
+
+La PC servidor debe estar encendida, con la base de datos, la API y el servidor del juego funcionando (sección 8). Todos deben usar el ZIP más reciente: si aparece *Incompatible game version*, pide uno nuevo. Para otros errores, mira la sección 9.
 
 ---
 
